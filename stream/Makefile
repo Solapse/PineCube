@@ -1,22 +1,33 @@
 # Builds pinecam.tar.gz, ready to copy to the PineCube. Needs an ARM cross
 # compiler and dtc: apt install gcc-arm-linux-gnueabihf device-tree-compiler
+#
+# For 1080p, first put the updated encoder driver (see ../kernel-patches) in
+# driver/<kernel version>/sunxi-cedrus.ko. Without it the stream uses 720p.
 CROSS_COMPILE ?= arm-linux-gnueabihf-
 CFLAGS ?= -O2 -Wall -Wextra
 DTC ?= dtc
-FILES = cam264 pinecube-video-engine.dtbo install.sh start-video-engine.sh pinecam.service README.txt src
+BUILT = cam264 pinecube-video-engine.dtbo speed-test
+FILES = $(BUILT) install.sh start-video-engine.sh pinecam-mode pinecam.service README.txt src \
+	$(wildcard driver)
 
 all: pinecam.tar.gz
 
 cam264: src/cam264.c src/rtsp.c src/rtsp.h
 	$(CROSS_COMPILE)gcc $(CFLAGS) -static -s -o $@ src/cam264.c src/rtsp.c
 
+speed-test: src/camreg.c ../modes/test-1080p-speed.sh
+	mkdir -p $@
+	$(CROSS_COMPILE)gcc $(CFLAGS) -static -s -o $@/camreg src/camreg.c
+	cp ../modes/test-1080p-speed.sh $@/
+	touch $@
+
 pinecube-video-engine.dtbo: src/pinecube-video-engine.dts
 	$(DTC) -@ -W no-interrupts_property -I dts -O dtb -o $@ $<
 
-pinecam.tar.gz: $(filter-out src,$(FILES))
+pinecam.tar.gz: $(BUILT) $(wildcard *.sh src/* driver/*/*) pinecam-mode pinecam.service README.txt
 	tar czf $@ --owner=0 --group=0 --transform 's,^,pinecam/,' $(FILES)
 
 clean:
-	rm -f cam264 pinecube-video-engine.dtbo pinecam.tar.gz
+	rm -rf cam264 pinecube-video-engine.dtbo pinecam.tar.gz speed-test
 
 .PHONY: all clean

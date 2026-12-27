@@ -7,7 +7,7 @@
 **Title:** PineCube: hardware H.264 encoding from the camera works, with a live RTSP stream
 
 The PineCube's hardware video encoder now works on a current Armbian kernel (6.18). My board streams its
-camera live at 1280x720 and 30 fps, using about 5% of the CPU. You can open the stream in VLC.
+camera live at 1280x720 and 30 fps, using about 17% of the CPU. You can open the stream in VLC.
 
 Three things were in the way:
 

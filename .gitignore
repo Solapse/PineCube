@@ -4,3 +4,6 @@ stream/cam264
 *.img
 *.img.xz
 *.mp4
+stream/speed-test/
+stream/driver/
+*.ko

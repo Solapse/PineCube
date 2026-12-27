@@ -56,6 +56,9 @@ errors, but smears between key frames.
 Our first test pattern showed this kind of damage: 44 dB on key frames and 10 to 12 dB after them. The
 program did reuse one buffer each time. The camera stream uses its buffers in turn and stayed clean.
 
+**Checked on the board:** with changing buffers and the patched driver, the same pattern measures 46.5 dB on
+average and never below 44 dB, at 720p and at 1080p.
+
 Armbian's 7.3 kernel has a fix by Stefan Dej, who saw the same thing with FFmpeg. `cam264` avoids the fault by
 always changing buffers, and the patch in `kernel-patches/` keeps the references apart.
 
@@ -68,6 +71,8 @@ that but costs CPU time.
 The patch in `kernel-patches/` lets the driver take 1080 lines and encode the first 1072, the largest multiple
 of 16 that fits. Rounding up to 1088 would make the encoder read past the end of the picture.
 
+**Checked on the board:** 1080p from the camera at 15 fps is clean, with colours in the right place.
+
 ## 7. systemd refuses to reload
 
 ```
@@ -78,3 +83,25 @@ Currently, 9.8M are free, but a safety buffer of 16M is enforced.
 `/run` is limited to a tenth of the memory, which on this board is less than systemd's safety margin. So
 `systemctl daemon-reload` always fails, and so does installing any package that needs it. The installer raises
 the limit with `mount -o remount,size=32M /run`, until the next reboot.
+
+## 8. 1080p at 30 fps has coloured lines
+
+Every frame from the camera has thousands of short wrong lines, mostly green, and mostly in dark areas. The
+encoder isn't the cause: it handles 1080p test pictures at 57 fps, and the same camera picture is clean at 15 fps.
+
+The camera sends its data over 8 parallel lines. The driver's settings give these clocks:
+
+| Mode | Clock | Wrong lines in a frame |
+|---|---|---|
+| 1280x720 at 30 fps | 84 MHz | none |
+| 1920x1080 at 15 fps | 84 MHz | none |
+| 640x480 at 60 fps | about 120 MHz (estimate) | 0.2 |
+| 1920x1080 at 30 fps | 168 MHz | more than 6000 |
+
+So the likely cause is that 168 MHz is too fast for this board to read reliably. That isn't proven.
+`modes/test-1080p-speed.sh` tries the speeds in between, and the other clock edge.
+
+## 9. 5 megapixels needs more video memory
+
+The kernel sets aside 32 MB for video buffers. 2592x1944 needs about 38 MB, so the encoder can't start
+("Cannot allocate memory"). 1080p fits with less than 2 MB to spare.

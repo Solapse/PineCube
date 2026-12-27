@@ -17,8 +17,8 @@ fi
 if [ "$1" = remove ]; then
 	systemctl disable --now pinecam
 	rm -f /etc/systemd/system/pinecam.service /etc/default/pinecam
-	rm -f /usr/local/lib/pinecam/{cam264,start-video-engine.sh,pinecube-video-engine.dtbo}
-	rmdir /usr/local/lib/pinecam
+	rm -f /usr/local/bin/pinecam-mode
+	rm -rf /usr/local/lib/pinecam
 	systemctl daemon-reload
 	echo "Removed."
 	exit 0
@@ -29,6 +29,10 @@ systemctl stop pinecam 2>/dev/null || true
 mkdir -p /usr/local/lib/pinecam
 install -m 755 cam264 start-video-engine.sh /usr/local/lib/pinecam/
 install -m 644 pinecube-video-engine.dtbo /usr/local/lib/pinecam/
+install -m 755 pinecam-mode /usr/local/bin/
+for driver in driver/*/sunxi-cedrus.ko; do
+	[ -e "$driver" ] && install -D -m 644 "$driver" "/usr/local/lib/pinecam/$driver"
+done
 install -m 644 pinecam.service /etc/systemd/system/
 if [ ! -e /etc/default/pinecam ]; then
 	password=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
@@ -38,20 +42,27 @@ if [ ! -e /etc/default/pinecam ]; then
 # Viewers must give this name and password. Letters and digits only.
 CAM264_AUTH=pine:$password
 PORT=8554
-# Frames a second: 15 or 30
-FPS=30
+# The command pinecam-mode sets the next five. The camera has these sizes:
+# 1920x1080 at 15 frames a second, 1280x720 at 15 or 30, 640x480 at 15, 30 or 60
+WIDTH=1920
+HEIGHT=1080
+FPS=15
 # Frames between key frames
-GOP=60
+GOP=30
+# The stream drops quality to stay below about this many kbit/s
+KBPS=8000
 # Picture quality: lower is better and needs more data (20 to 40)
 QP=26
-# The stream drops quality to stay below about this many kbit/s
-KBPS=4000
 # -R turns the picture upside down
 OPTIONS=
 EOF
 	)
 fi
 systemctl daemon-reload
+# Settings of the first version have no picture size
+if ! grep -q "^WIDTH=" /etc/default/pinecam; then
+	pinecam-mode 1080p >/dev/null || true
+fi
 systemctl enable pinecam
 systemctl start pinecam || true
 set +e
@@ -70,7 +81,9 @@ fi
 . /etc/default/pinecam
 address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 echo
+journalctl -u pinecam -b -n 5 -o cat --no-pager | grep -E '^(streaming on|note:)'
 echo "The camera is live. Open this address in VLC (Media, Open Network Stream):"
 echo
 echo "  rtsp://${CAM264_AUTH:+$CAM264_AUTH@}${address:-$(hostname)}:$PORT/"
 echo
+echo "To change the picture size: pinecam-mode 1080p, 720p or 480p"

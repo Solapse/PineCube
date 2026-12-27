@@ -44,7 +44,7 @@ Currently, 9.8M are free, but a safety buffer of 16M is enforced.
 
 ### 4. The H.264 encoder could work out of the box
 
-Armbian's cedrus encoder patches work on this board: 1280x720 at 30 fps from the camera with 5% CPU, on 6.18.71.
+Armbian's cedrus encoder patches work on this board: 1280x720 at 30 fps from the camera with 5 to 12% CPU, on 6.18.71.
 Only the V3s device tree nodes are missing: SRAM C1, the video engine, and the MBUS controller with its
 `dma-ranges`. I can send these as a patch.
 

@@ -11,16 +11,26 @@ the video engine does the compression.
 
 Measured on a real PineCube with Armbian (kernel 6.18.71):
 
-| Test | Result |
-|---|---|
-| Camera, 1280x720 at 15 fps | 150 of 150 frames, 15.3 fps, 2% CPU |
-| Camera, 1280x720 at 30 fps | 300 of 300 frames, 30.8 fps, 5% CPU |
-| Time to encode one 720p frame | 6.2 ms on average, 6.9 ms at worst |
-| Live stream to VLC over RTSP | works |
+| Mode | Picture | Frame rate reached | CPU, recording to a file |
+|---|---|---|---|
+| 640x480 at 60 fps | good | 60.8 | 15% |
+| 1280x720 at 30 fps | good | 30.7 | 12% |
+| 1920x1080 at 15 fps | good, most detail | 15.1 | 18% |
+| 1920x1080 at 30 fps | broken: coloured lines in every frame | 31.2 | 32% |
+| 2592x1944 at 15 fps | doesn't start, not enough video memory | none | none |
 
-<!-- RESULTS -->
+The live stream works in VLC over RTSP and starts by itself after a reboot. At 720p and 30 fps it uses about
+17% of the CPU.
 
-Not tested on hardware yet: H.264 decoding, and starting the stream by itself after a reboot.
+The encoder itself takes 6.2 ms for a 720p frame and 13.7 ms for a 1080p frame. That allowed 130 and 57
+frames a second with test pictures. The camera is the limit, not the encoder.
+
+The CPU use depends on the amount of data more than on the picture size: 720p at 30 fps takes 12% at
+4 Mbit/s, and 61% at 24 Mbit/s. A dark room makes a noisy picture, which needs more data.
+
+For 1080p the camera uses only the middle of its sensor, so 720p shows more of the room.
+
+Not tested on hardware yet: H.264 decoding.
 
 ## Use it
 
@@ -41,6 +51,10 @@ You need a Linux PC to build with, a microSD card and Ethernet.
 
 The lens has manual focus: turn it while you watch the stream.
 
+To change the picture size, run `pinecam-mode 1080p`, `pinecam-mode 720p` or `pinecam-mode 480p` on the board.
+1080p needs the updated encoder driver for your kernel in `pinecam/driver/<kernel version>/sunxi-cedrus.ko`.
+Without it the stream uses 720p.
+
 Don't run `apt upgrade` before you have a copy of the card. Nobody has checked that the boot fix survives a
 new kernel or bootloader.
 
@@ -59,7 +73,7 @@ new kernel or bootloader.
 | Folder | Contents |
 |---|---|
 | `stream/` | The encoder program (`cam264`), its small RTSP server, the device tree overlay and the installer |
-| `modes/` | A test of every camera mode, to run on the board |
+| `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
 | `boot-fix/` | The script that repairs an Armbian image |
 | `kernel-patches/` | The device tree change for mainline Linux, and an encoder driver change for Armbian 6.18 |
 | `docs/` | Findings, and drafts of reports for Armbian and PINE64 |

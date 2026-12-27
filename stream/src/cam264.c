@@ -222,6 +222,22 @@ static void pattern(uint8_t *p, unsigned int stride, unsigned int lines, unsigne
 		}
 }
 
+/* Whether the encoder takes pictures of exactly this size */
+static int set_input_size(int enc)
+{
+	struct v4l2_format f = { .type = OUT };
+
+	f.fmt.pix.width = width;
+	f.fmt.pix.height = height;
+	f.fmt.pix.pixelformat = V4L2_PIX_FMT_NV12;
+	f.fmt.pix.bytesperline = width;
+	f.fmt.pix.field = V4L2_FIELD_NONE;
+	if (xioctl(enc, VIDIOC_S_FMT, &f))
+		die("set encoder input format");
+	return f.fmt.pix.width == width && f.fmt.pix.height == height &&
+	       f.fmt.pix.bytesperline == width;
+}
+
 static void count_nals(const uint8_t *p, size_t len, unsigned int *nal)
 {
 	size_t i;
@@ -277,30 +293,18 @@ int main(int argc, char **argv)
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
 
-	if (port) {
-		struct sigaction sa = { .sa_handler = on_signal };
-		const char *auth = getenv("CAM264_AUTH");
-
-		sigaction(SIGINT, &sa, NULL);
-		sigaction(SIGTERM, &sa, NULL);
-		if (rtsp_open(port, auth && *auth ? auth : NULL, fps))
-			die("start the network server");
-	}
-
 	/* Encoder formats */
 	enc = open_video("cedrus", V4L2_PIX_FMT_NV12, V4L2_PIX_FMT_H264);
 	if (enc < 0)
 		quit("no H.264 encoder found (is the encoder driver in this kernel?)");
-	f = (struct v4l2_format){ .type = OUT };
-	f.fmt.pix.width = width;
-	f.fmt.pix.height = height;
-	f.fmt.pix.pixelformat = V4L2_PIX_FMT_NV12;
-	f.fmt.pix.bytesperline = width;
-	f.fmt.pix.field = V4L2_FIELD_NONE;
-	if (xioctl(enc, VIDIOC_S_FMT, &f))
-		die("set encoder input format");
-	if (f.fmt.pix.width != width || f.fmt.pix.height != height ||
-	    f.fmt.pix.bytesperline != width)
+	if (!set_input_size(enc) && port && height % 16) {
+		/* A smaller live picture is better than none. */
+		fprintf(stderr, "note: %ux%u needs the updated encoder driver, using 1280x720 instead\n",
+			width, height);
+		width = 1280;
+		height = 720;
+	}
+	if (!set_input_size(enc))
 		quit(height % 16 ? "this height needs the updated encoder driver" :
 				   "the encoder changed the picture size");
 	f = (struct v4l2_format){ .type = CAP };
@@ -333,6 +337,16 @@ int main(int argc, char **argv)
 	set_ctrl(enc, V4L2_CID_MPEG_VIDEO_H264_I_FRAME_QP, qp, "I frame QP");
 	set_ctrl(enc, V4L2_CID_MPEG_VIDEO_H264_P_FRAME_QP, qp, "P frame QP");
 	set_ctrl(enc, V4L2_CID_MPEG_VIDEO_PREPEND_SPSPPS_TO_IDR, 1, "repeated headers");
+
+	if (port) {
+		struct sigaction sa = { .sa_handler = on_signal };
+		const char *auth = getenv("CAM264_AUTH");
+
+		sigaction(SIGINT, &sa, NULL);
+		sigaction(SIGTERM, &sa, NULL);
+		if (rtsp_open(port, auth && *auth ? auth : NULL, fps))
+			die("start the network server");
+	}
 
 	/* Camera */
 	if (!use_pattern) {

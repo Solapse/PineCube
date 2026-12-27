@@ -1,0 +1,31 @@
+#!/bin/sh
+# Sets the size of the PineCube's live picture and restarts the stream.
+case $1 in
+1080p) set -- 1920 1080 15 30 8000 ;;
+720p)  set -- 1280 720 30 60 4000 ;;
+480p)  set -- 640 480 60 120 3000 ;;
+*)
+	echo "usage: pinecam-mode 1080p|720p|480p"
+	echo "  1080p  1920x1080, 15 frames a second: most detail, narrower view"
+	echo "  720p   1280x720, 30 frames a second: wide view, smoother"
+	echo "  480p   640x480, 60 frames a second: wide view, smoothest"
+	exit 2
+	;;
+esac
+settings=/etc/default/pinecam
+if [ ! -w "$settings" ]; then
+	echo "Please run this as root, after installing pinecam"
+	exit 1
+fi
+for name in WIDTH HEIGHT FPS GOP KBPS; do
+	if grep -q "^$name=" "$settings"; then
+		sed -i "s/^$name=.*/$name=$1/" "$settings"
+	else
+		echo "$name=$1" >> "$settings"
+	fi
+	shift
+done
+systemctl restart pinecam || exit 1
+sleep 8
+systemctl status pinecam --no-pager -n 0 | grep Active
+journalctl -u pinecam -b -n 5 -o cat --no-pager | grep -E 'streaming on|note:|FAILED'
