@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 # Builds pinecam.tar.gz, ready to copy to the PineCube. Needs an ARM cross
 # compiler and dtc: apt install gcc-arm-linux-gnueabihf device-tree-compiler
 #

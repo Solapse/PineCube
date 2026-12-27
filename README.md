@@ -4,8 +4,10 @@ The [PineCube](https://pine64.org/devices/pinecube/) is a small IP camera board 
 (V3s family), 128 MB of memory and an OV5640 camera. The chip has a hardware H.264 encoder and decoder, but
 Linux on this board doesn't use them.
 
-This repository makes the encoder work on Armbian. The camera streams live as H.264 over the network, and
-the video engine does the compression.
+This repository makes the encoder work on Armbian. The camera streams live over the network as 1080p H.264
+with sound, and the video engine does the compression.
+
+It was tested on one PineCube, and is an independent project, not one by PINE64 or Armbian.
 
 ## What works
 
@@ -20,8 +22,8 @@ Measured on a real PineCube with Armbian (kernel 6.18.71):
 | 1920x1080 at 30 fps | broken: coloured lines in every frame | 31.2 | 32% |
 | 2592x1944 at 15 fps | doesn't start, not enough video memory | none | none |
 
-The live stream works in VLC over RTSP and starts by itself after a reboot. At 720p and 30 fps it uses about
-17% of the CPU.
+The live stream works in VLC over RTSP, with sound, and starts by itself after a reboot. At 720p and 30 fps it
+uses about 17% of the CPU.
 
 The encoder itself takes 6.2 ms for a 720p frame and 13.7 ms for a 1080p frame. That allowed 130 and 57
 frames a second with test pictures. The camera is the limit, not the encoder.
@@ -34,8 +36,6 @@ For 1080p the camera uses only the middle of its sensor, so 720p shows more of t
 The built-in microphone works with Armbian's own kernel. The stream carries it as G.711 A-law (PCMA, 8 kHz mono),
 which needs hardly any CPU and plays in browsers over WebRTC as it is.
 
-Sound in the live stream plays in VLC, together with 1080p video from the real board.
-
 Not tested on hardware yet: the speaker, and H.264 decoding.
 
 ## Use it
@@ -44,8 +44,10 @@ You need a Linux PC to build with, a microSD card and Ethernet.
 
 1. **Get a system that boots.** The published Armbian image stops in the bootloader on this board.
    `boot-fix/fix-image.sh image.img.xz fixed.img` makes a copy that boots. Write that to the card.
-2. **Build the stream:** `make -C stream` (needs `gcc-arm-linux-gnueabihf` and `device-tree-compiler`).
-3. **Install it** on the PineCube:
+2. **Build the encoder driver** (optional, only for 1080p): `kernel-patches/build-driver.sh` explains how. Without
+   it the stream uses 720p.
+3. **Build the stream:** `make -C stream` (needs `gcc-arm-linux-gnueabihf` and `device-tree-compiler`).
+4. **Install it** on the PineCube:
 
    ```
    scp stream/pinecam.tar.gz root@<address>:
@@ -61,9 +63,8 @@ The microphone's volume is `SOUND` in `/etc/default/pinecam`, 1 to 10, or 0 for 
 `systemctl restart pinecam`.
 
 To change the picture size, run `pinecam-mode 1080p`, `pinecam-mode 1080p20` (20 fps), `pinecam-mode 720p`
-or `pinecam-mode 480p` on the board.
-1080p needs the updated encoder driver for your kernel in `pinecam/driver/<kernel version>/sunxi-cedrus.ko`.
-Without it the stream uses 720p.
+or `pinecam-mode 480p` on the board. The driver for 1080p only fits the kernel version it was built for, so build it
+again after a kernel update.
 
 Don't run `apt upgrade` before you have a copy of the card. Nobody has checked that the boot fix survives a
 new kernel or bootloader.
@@ -86,7 +87,7 @@ new kernel or bootloader.
 | `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
 | `boot-fix/` | The script that repairs an Armbian image |
 | `kernel-patches/` | The device tree change for mainline Linux, and an encoder driver change for Armbian 6.18 |
-| `docs/` | Findings, and drafts of reports for Armbian and PINE64 |
+| `docs/` | What was wrong, and how it was found |
 
 ## Limits
 
@@ -100,4 +101,8 @@ The encoder driver is by Paul Kocialkowski (Bootlin), brought to Armbian by Kleb
 video engine driver, cedrus, is by Bootlin and others. The device tree nodes follow Martin Cerveny's V3s
 patches from November 2020 and Bootlin's `cedrus/h264-encoding` branch.
 
-The code is GPL-2.0; the device tree files are GPL-2.0+ or MIT.
+Most of the new code and the write-up were made with Claude, Anthropic's AI model, and tested on real hardware.
+
+## Licence
+
+[GPL-2.0](LICENSE). You may also use the device tree files in `stream/src/` and `boot-fix/` under the MIT licence.

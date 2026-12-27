@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
 # Turns on the PineCube's video engine and loads the camera drivers. The kernel's
 # own device tree leaves the video engine out, so this adds it after every boot.
 ve=/sys/bus/platform/devices/1c0e000.video-codec

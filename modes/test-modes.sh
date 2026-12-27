@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
 # Tries every video mode of the PineCube and writes down how well it did. Run
 # as root on the board: bash test-modes.sh
 #

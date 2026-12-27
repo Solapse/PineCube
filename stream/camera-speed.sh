@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
 # Runs the camera at 20 frames a second in 1080p. Its driver only knows 15 and 30
 # there, and at 30 the picture has broken lines. The camera's clock multiplier,
 # register 0x3036, is 42 (0x2a) for 15 frames a second in 1080p, so 56 gives 20.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
 # Makes an Armbian image for the PineCube that boots and brings up Ethernet.
 #
 #   ./fix-image.sh Armbian_..._Pinecube_..._minimal.img.xz fixed.img
@@ -39,7 +40,7 @@ if grep -q -E '^(kernel_addr_r|user_overlays)=' "$tmp/env"; then
 	echo "This image already has its own addresses or overlays" >&2
 	exit 1
 fi
-# Replace the address that is too low for the kernel (see README.md).
+# Replace the address that is too low for the kernel (see docs/findings.md).
 sed -i '/^fdt_addr_r=/d' "$tmp/env"
 [ -z "$(tail -c1 "$tmp/env")" ] || echo >> "$tmp/env"
 cat >> "$tmp/env" <<EOF

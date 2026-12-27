@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 [Unit]
 Description=Live H.264 video from the PineCube camera
 After=network.target systemd-udevd.service

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
 # Installs the PineCube live stream and starts it, now and at every boot.
 # Run as root on the board: bash install.sh
 # To remove it: bash install.sh remove

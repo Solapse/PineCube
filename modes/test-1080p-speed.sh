@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
 # Looks for a frame rate above 15 at which the PineCube's 1080p picture is still
 # clean. Run as root on the board: bash test-1080p-speed.sh
 #
