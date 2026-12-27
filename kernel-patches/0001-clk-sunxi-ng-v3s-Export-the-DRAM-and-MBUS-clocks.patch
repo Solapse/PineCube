@@ -1,0 +1,63 @@
+From 2a8e66a07779cf32688105b71fead188a1d7d7f2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 10:44:45 +0000
+Subject: [PATCH 1/3] clk: sunxi-ng: v3s: Export the DRAM and MBUS clocks
+
+The MBUS controller device tree node refers to both clocks, so move their
+IDs to the binding header.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QVHvdbSQZrkfxsUjPZ4f82
+---
+ drivers/clk/sunxi-ng/ccu-sun8i-v3s.h      | 12 +-----------
+ include/dt-bindings/clock/sun8i-v3s-ccu.h |  4 ++--
+ 2 files changed, 3 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun8i-v3s.h b/drivers/clk/sunxi-ng/ccu-sun8i-v3s.h
+index 345cdbbab..29fd99264 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun8i-v3s.h
++++ b/drivers/clk/sunxi-ng/ccu-sun8i-v3s.h
+@@ -37,17 +37,7 @@
+ 
+ /* All the bus gates are exported */
+ 
+-/* The first bunch of module clocks are exported */
+-
+-#define CLK_DRAM		58
+-
+-/* All the DRAM gates are exported */
+-
+-/* Some more module clocks are exported */
+-
+-#define CLK_MBUS		72
+-
+-/* And the GPU module clock is exported */
++/* All the module clocks and DRAM gates are exported */
+ 
+ #define CLK_PLL_DDR1		74
+ 
+diff --git a/include/dt-bindings/clock/sun8i-v3s-ccu.h b/include/dt-bindings/clock/sun8i-v3s-ccu.h
+index c4055629c..d635bffd6 100644
+--- a/include/dt-bindings/clock/sun8i-v3s-ccu.h
++++ b/include/dt-bindings/clock/sun8i-v3s-ccu.h
+@@ -87,7 +87,7 @@
+ #define CLK_SPI0		55
+ #define CLK_USB_PHY0		56
+ #define CLK_USB_OHCI0		57
+-
++#define CLK_DRAM		58
+ #define CLK_DRAM_VE		59
+ #define CLK_DRAM_CSI		60
+ #define CLK_DRAM_EHCI		61
+@@ -101,7 +101,7 @@
+ #define CLK_VE			69
+ #define CLK_AC_DIG		70
+ #define CLK_AVS			71
+-
++#define CLK_MBUS		72
+ #define CLK_MIPI_CSI		73
+ 
+ /* Clocks not available on V3s */
+-- 
+2.43.0
+

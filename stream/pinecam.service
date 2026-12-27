@@ -1,0 +1,18 @@
+[Unit]
+Description=Live H.264 video from the PineCube camera
+After=network.target systemd-udevd.service
+
+[Service]
+EnvironmentFile=/etc/default/pinecam
+ExecStartPre=+/usr/local/lib/pinecam/start-video-engine.sh
+ExecStart=/usr/local/lib/pinecam/cam264 -s ${PORT} -r ${FPS} -g ${GOP} -q ${QP} -b ${KBPS} $OPTIONS
+DynamicUser=yes
+SupplementaryGroups=video
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,80 @@
+# Findings
+
+What kept the PineCube's video engine from working, and the evidence. "Board" means a real PineCube,
+"emulator" means QEMU's `orangepi-pc` machine with the PineCube's device tree.
+
+## 1. The video engine is missing from the device tree
+
+The `cedrus` driver has had a V3s variant for years, but no V3s device tree node was merged. Martin Cerveny
+posted them in November 2020; the driver patches went in, the device tree patches didn't. Without the node
+the driver never starts.
+
+`stream/src/pinecube-video-engine.dts` adds it as an overlay. `kernel-patches/0001` to `0003` do the same
+for mainline Linux.
+
+**Checked on the board:** the driver registers `cedrus` and `cedrus-enc`, and encodes.
+
+## 2. The video engine sees memory at another address
+
+The CPU sees DRAM at 0x40000000, the video engine at 0. For most Allwinner chips a table in `sunxi_mbus.c`
+handles this. The V3s video engine isn't in it, so the device tree has to describe the MBUS controller with
+`dma-ranges`, and the video engine has to point to it.
+
+**Checked in the emulator:** without the MBUS node, CPU address 0x40000000 becomes DMA address 0x40000000,
+which is wrong. With it, it becomes 0.
+
+When the overlay is loaded at runtime, the video engine node must come *before* the MBUS node. In the other
+order the kernel waits for an MBUS driver that doesn't exist, and cedrus never starts.
+
+## 3. The published Armbian image doesn't boot
+
+Image: `Armbian_community_26.11.0-trunk.181_Pinecube_trixie_current_6.18.71_minimal.img.xz`
+
+```
+ERROR: FDT image overlaps OS image (OS=41000000..41a30ea8)
+```
+
+The kernel is loaded at 0x41000000 and has grown past 9 MB. It now ends at 0x41a30ea8, but
+`/boot/armbianEnv.txt` puts the device tree at 0x41900000. `boot-fix/fix-image.sh` moves the kernel, device
+tree and ramdisk further apart.
+
+**Checked:** the error appears with the image's own U-Boot in the emulator. The fixed image boots on the board.
+
+## 4. The Ethernet port never appears
+
+The PineCube's device tree has no MAC address for Ethernet. The driver then asks for the chip ID to make one,
+but the V3s device tree has no node for that either, so it waits forever.
+
+**Checked:** with a MAC address added by an overlay, Ethernet works on the board.
+
+## 5. The encoder spoils its own reference picture
+
+On Armbian 6.18 the encoder keeps each reference picture with the input buffer. A program that uses the same
+input buffer twice in a row makes the encoder overwrite the picture it is reading. The result decodes without
+errors, but smears between key frames.
+
+Our first test pattern showed this kind of damage: 44 dB on key frames and 10 to 12 dB after them. The
+program did reuse one buffer each time. The camera stream uses its buffers in turn and stayed clean.
+
+Armbian's 7.3 kernel has a fix by Stefan Dej, who saw the same thing with FFmpeg. `cam264` avoids the fault by
+always changing buffers, and the patch in `kernel-patches/` keeps the references apart.
+
+## 6. 1080p can't go straight from the camera to the encoder
+
+The camera interface puts the colour data right after line 1080. The 6.18 encoder driver only takes heights
+that are a multiple of 16, so it looks for the colour data after line 1088. Copying each picture would solve
+that but costs CPU time.
+
+The patch in `kernel-patches/` lets the driver take 1080 lines and encode the first 1072, the largest multiple
+of 16 that fits. Rounding up to 1088 would make the encoder read past the end of the picture.
+
+## 7. systemd refuses to reload
+
+```
+Reload daemon failed: Refusing to reload, not enough space available on /run/systemd/.
+Currently, 9.8M are free, but a safety buffer of 16M is enforced.
+```
+
+`/run` is limited to a tenth of the memory, which on this board is less than systemd's safety margin. So
+`systemctl daemon-reload` always fails, and so does installing any package that needs it. The installer raises
+the limit with `mount -o remount,size=32M /run`, until the next reboot.

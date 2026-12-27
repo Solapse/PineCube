@@ -1,1 +1,79 @@
-# PineCube
+# PineCube: hardware H.264 video on Linux
+
+The [PineCube](https://pine64.org/devices/pinecube/) is a small IP camera board with an Allwinner/Sochip S3
+(V3s family), 128 MB of memory and an OV5640 camera. The chip has a hardware H.264 encoder and decoder, but
+Linux on this board doesn't use them.
+
+This repository makes the encoder work on Armbian. The camera streams live as H.264 over the network, and
+the video engine does the compression.
+
+## What works
+
+Measured on a real PineCube with Armbian (kernel 6.18.71):
+
+| Test | Result |
+|---|---|
+| Camera, 1280x720 at 15 fps | 150 of 150 frames, 15.3 fps, 2% CPU |
+| Camera, 1280x720 at 30 fps | 300 of 300 frames, 30.8 fps, 5% CPU |
+| Time to encode one 720p frame | 6.2 ms on average, 6.9 ms at worst |
+| Live stream to VLC over RTSP | works |
+
+<!-- RESULTS -->
+
+Not tested on hardware yet: H.264 decoding, and starting the stream by itself after a reboot.
+
+## Use it
+
+You need a Linux PC to build with, a microSD card and Ethernet.
+
+1. **Get a system that boots.** The published Armbian image stops in the bootloader on this board.
+   `boot-fix/fix-image.sh image.img.xz fixed.img` makes a copy that boots. Write that to the card.
+2. **Build the stream:** `make -C stream` (needs `gcc-arm-linux-gnueabihf` and `device-tree-compiler`).
+3. **Install it** on the PineCube:
+
+   ```
+   scp stream/pinecam.tar.gz root@<address>:
+   ssh root@<address> "tar xzf pinecam.tar.gz && bash pinecam/install.sh"
+   ```
+
+   It prints an `rtsp://` address for VLC, with a random password. The video isn't encrypted, so keep it
+   on your own network.
+
+The lens has manual focus: turn it while you watch the stream.
+
+Don't run `apt upgrade` before you have a copy of the card. Nobody has checked that the boot fix survives a
+new kernel or bootloader.
+
+## What was wrong
+
+[docs/findings.md](docs/findings.md) explains each fault and how it was found. In short:
+
+1. Mainline and Armbian device trees for the V3s have no node for the video engine, so its driver never starts.
+2. The node alone isn't enough. The video engine sees memory at address 0, not 0x40000000, and needs an MBUS
+   node that says so.
+3. Armbian's image puts the device tree where the kernel now ends, so U-Boot refuses to boot.
+4. The Ethernet port never appears, because nothing gives it a MAC address.
+
+## What's here
+
+| Folder | Contents |
+|---|---|
+| `stream/` | The encoder program (`cam264`), its small RTSP server, the device tree overlay and the installer |
+| `modes/` | A test of every camera mode, to run on the board |
+| `boot-fix/` | The script that repairs an Armbian image |
+| `kernel-patches/` | The device tree change for mainline Linux, and an encoder driver change for Armbian 6.18 |
+| `docs/` | Findings, and drafts of reports for Armbian and PINE64 |
+
+## Limits
+
+- The encoder has no rate control. `cam264` adjusts the quality once a second to stay below a set bit rate.
+- The encoder driver is in Armbian's kernels (6.18 and later), not in mainline Linux.
+- 1080p needs the updated driver in `kernel-patches/`.
+
+## Credits
+
+The encoder driver is by Paul Kocialkowski (Bootlin), brought to Armbian by Klebiano and Stefan Dej. The
+video engine driver, cedrus, is by Bootlin and others. The device tree nodes follow Martin Cerveny's V3s
+patches from November 2020 and Bootlin's `cedrus/h264-encoding` branch.
+
+The code is GPL-2.0; the device tree files are GPL-2.0+ or MIT.

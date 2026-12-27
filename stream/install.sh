@@ -1,0 +1,76 @@
+#!/bin/bash
+# Installs the PineCube live stream and starts it, now and at every boot.
+# Run as root on the board: bash install.sh
+# To remove it: bash install.sh remove
+cd "$(dirname "$0")" || exit 1
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Please run this as root: sudo bash install.sh"
+	exit 1
+fi
+# systemd refuses to reload with less than 16 MB free in /run, and Debian gives
+# /run only a tenth of the memory. This raises the limit until the next reboot;
+# it does not reserve any memory.
+if [ "$(df --output=avail -k /run | tail -1)" -lt 20480 ]; then
+	mount -o remount,size=32M /run
+fi
+
+if [ "$1" = remove ]; then
+	systemctl disable --now pinecam
+	rm -f /etc/systemd/system/pinecam.service /etc/default/pinecam
+	rm -f /usr/local/lib/pinecam/{cam264,start-video-engine.sh,pinecube-video-engine.dtbo}
+	rmdir /usr/local/lib/pinecam
+	systemctl daemon-reload
+	echo "Removed."
+	exit 0
+fi
+
+set -e
+systemctl stop pinecam 2>/dev/null || true
+mkdir -p /usr/local/lib/pinecam
+install -m 755 cam264 start-video-engine.sh /usr/local/lib/pinecam/
+install -m 644 pinecube-video-engine.dtbo /usr/local/lib/pinecam/
+install -m 644 pinecam.service /etc/systemd/system/
+if [ ! -e /etc/default/pinecam ]; then
+	password=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+	(umask 077; cat > /etc/default/pinecam <<EOF
+# Settings of the PineCube live stream. After a change: systemctl restart pinecam
+
+# Viewers must give this name and password. Letters and digits only.
+CAM264_AUTH=pine:$password
+PORT=8554
+# Frames a second: 15 or 30
+FPS=30
+# Frames between key frames
+GOP=60
+# Picture quality: lower is better and needs more data (20 to 40)
+QP=26
+# The stream drops quality to stay below about this many kbit/s
+KBPS=4000
+# -R turns the picture upside down
+OPTIONS=
+EOF
+	)
+fi
+systemctl daemon-reload
+systemctl enable pinecam
+systemctl start pinecam || true
+set +e
+
+echo "Starting..."
+for _ in $(seq 20); do
+	sleep 1
+	journalctl -u pinecam -b --since "-30s" -o cat 2>/dev/null | grep -q "^streaming on port" && break
+done
+sleep 5
+if ! systemctl is-active -q pinecam; then
+	echo "PROBLEM: the stream did not start. The log says:"
+	journalctl -u pinecam -b -n 20 --no-pager
+	exit 1
+fi
+. /etc/default/pinecam
+address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+echo
+echo "The camera is live. Open this address in VLC (Media, Open Network Stream):"
+echo
+echo "  rtsp://${CAM264_AUTH:+$CAM264_AUTH@}${address:-$(hostname)}:$PORT/"
+echo

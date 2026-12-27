@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Gives the PineCube's Ethernet port a MAC address. The board's device tree
+ * has none, and Armbian's Ethernet driver then waits for a chip ID that this
+ * chip's device tree doesn't provide either, so the port never appears.
+ *
+ * 02:00:00:00:00:01 is a placeholder. fix-image.sh puts a random address in its
+ * place, because every PineCube on a network needs its own.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target = <&emac>;
+		__overlay__ {
+			local-mac-address = [02 00 00 00 00 01];
+		};
+	};
+};
