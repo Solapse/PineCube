@@ -154,3 +154,45 @@ caches first, and if 1080p still doesn't fit, the stream starts at 720p.
 
 **Checked on the board:** the corrected version streams 1080p with sound. `CmaFree` was 2024 kB at the start, but file
 caches can also occupy that memory, so it isn't all in use by the video.
+
+## Limits of the decoder
+
+The decoder needs nothing beyond what the encoder needs: the same overlay switches it on. Seven clips with different
+H.264 features were compared, pixel by pixel, with ffmpeg's software decoder. `decode/README.md` has the results.
+
+### Wrong colours with extreme contrast
+
+The first test used ffmpeg's `testsrc2` pattern with its pure colours. Two clips were right and four had small
+patches of wrong colour, as small as 60 colour samples in a frame. The wrong rows were off by 96, 64, 32, 0, -32, -64
+and so on, which is the slope of a prediction, not noise.
+
+H.264 can predict an 8x8 colour block as a sloping plane. The slope comes from a sum V along the block's edge, as
+(17 * V + 16) >> 5. With 8-bit pictures 17 * V can reach 43350, but the chip seems to keep only 15 bits and a sign:
+
+```
+if (17 * V > 32767)   the chip uses 17 * V - 32768
+if (17 * V < -32768)  the chip uses 17 * V + 32768
+```
+
+The same goes for the horizontal sum H.
+
+**Checked:** ffmpeg's decoder with this fault added gives the board's result exactly, for all six clips that the
+board decoded, including the four wrong ones. The kernel driver has no setting for this.
+
+It needs a colour change of more than three quarters of the full range within one block's edge. Pure test colours next to
+each other do that. Pictures from a camera should almost never do. With weaker colours, every pixel is right.
+
+### 1080p with many reference pictures doesn't fit
+
+The decoder needs all its pictures at once, 3 MB each at 1080p, and the kernel sets aside 32 MB. GStreamer 1.24.2 asks
+for the number of reference pictures plus 6, and two input buffers as big as a picture. The patch in `decode/` lowers
+that to plus 3, and a third of the size.
+
+With 1 reference picture, 1080p then works. With 4 it needs 7 pictures. That fits in the emulator, but on the
+board the kernel had something of its own in the way each time, also after a restart:
+
+```
+cma: __cma_alloc: reserved: alloc failed, req-size: 765 pages, ret: -16
+```
+
+A larger reserve, such as `cma=48M` on the kernel's command line, might solve it. That isn't tested.

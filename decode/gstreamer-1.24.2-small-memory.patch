@@ -1,0 +1,25 @@
+--- a/gst-plugins-bad/sys/v4l2codecs/gstv4l2codech264dec.c
++++ b/gst-plugins-bad/sys/v4l2codecs/gstv4l2codech264dec.c
+@@ -473,7 +473,7 @@
+   }
+ 
+   self->src_allocator = gst_v4l2_codec_allocator_new (self->decoder,
+-      GST_PAD_SRC, self->min_pool_size + min + 4);
++      GST_PAD_SRC, self->min_pool_size + min + 1);
+   if (!self->src_allocator) {
+     GST_ELEMENT_ERROR (self, RESOURCE, NO_SPACE_LEFT,
+         ("Not enough memory to allocate source buffers."), (NULL));
+--- a/gst-plugins-bad/sys/v4l2codecs/gstv4l2decoder.c
++++ b/gst-plugins-bad/sys/v4l2codecs/gstv4l2decoder.c
+@@ -331,8 +331,9 @@
+   };
+   gint ret;
+ 
+-  /* Using raw image size for now, it is guarantied to be large enough */
+-  gsize sizeimage = MAX (IMAGE_MINSZ, (width * height * pixel_bitdepth) / 8);
++  /* A third of the raw image, to save memory on small boards. Only a very high
++   * bit rate needs more. */
++  gsize sizeimage = MAX (IMAGE_MINSZ, (width * height * pixel_bitdepth) / 24);
+ 
+   if (self->mplane)
+     format.fmt.pix_mp.plane_fmt[0].sizeimage = sizeimage;

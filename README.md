@@ -36,7 +36,11 @@ For 1080p the camera uses only the middle of its sensor, so 720p shows more of t
 The built-in microphone works with Armbian's own kernel. The stream carries it as G.711 A-law (PCMA, 8 kHz mono),
 which needs hardly any CPU and plays in browsers over WebRTC as it is.
 
-Not tested on hardware yet: the speaker, and H.264 decoding.
+The decoder works too, at about 180 frames a second for 720p and 90 for 1080p, and its pictures match a software
+decoder to the last bit. [decode/](decode/README.md) has the test, the results and two limits: extreme test colours, and
+memory at 1080p.
+
+Not tested on hardware yet: the speaker.
 
 ## Use it
 
@@ -84,6 +88,7 @@ new kernel or bootloader.
 | Folder | Contents |
 |---|---|
 | `stream/` | The encoder program (`cam264`), its small RTSP server, the device tree overlay and the installer |
+| `decode/` | The test of the H.264 decoder, and a player that uses it |
 | `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
 | `boot-fix/` | The script that repairs an Armbian image |
 | `kernel-patches/` | The device tree change for mainline Linux, and an encoder driver change for Armbian 6.18 |
@@ -106,3 +111,4 @@ Most of the new code and the write-up were made with Claude, Anthropic's AI mode
 ## Licence
 
 [GPL-2.0](LICENSE). You may also use the device tree files in `stream/src/` and `boot-fix/` under the MIT licence.
+The GStreamer patch in `decode/` is under GStreamer's own licence, LGPL-2.1 or later.

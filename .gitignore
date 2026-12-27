@@ -7,3 +7,6 @@ stream/cam264
 stream/speed-test/
 stream/driver/
 *.ko
+decode/clips/
+decode/player/
+decode/player-build/
