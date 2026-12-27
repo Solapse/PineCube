@@ -18,7 +18,8 @@
  *
  * -B measures the encoder alone: test pictures that are drawn once, as fast as
  *    the encoder takes them.
- * -N sets the number of buffers (2 to 4). Fewer need less memory.
+ * -N sets the number of buffers (2 to 4). Fewer need less memory. The default is
+ *    3 for pictures above 1280x720, and 4 for others.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -47,7 +48,8 @@
 #define OUT V4L2_BUF_TYPE_VIDEO_OUTPUT
 #define CAP V4L2_BUF_TYPE_VIDEO_CAPTURE
 
-static unsigned int width = 1280, height = 720, buffers = NBUF;
+static unsigned int width = 1280, height = 720, buffers;
+static char **arguments;	/* set when a smaller picture may help */
 static volatile sig_atomic_t stopped;
 
 static void on_signal(int sig)
@@ -56,8 +58,57 @@ static void on_signal(int sig)
 	stopped = 1;
 }
 
+/* The video memory that is free, in kB */
+static long free_memory(void)
+{
+	FILE *f = fopen("/proc/meminfo", "r");
+	char line[128];
+	long kb = -1;
+
+	while (f && fgets(line, sizeof(line), f))
+		if (sscanf(line, "CmaFree: %ld", &kb) == 1)
+			break;
+	if (f)
+		fclose(f);
+	return kb;
+}
+
+/*
+ * Large pictures can fail to get memory, even when they fit at other times. A
+ * smaller live picture is better than none, so start again with that. Closing
+ * the devices gives back what we have.
+ */
+static void out_of_memory(const char *what)
+{
+	char *args[64];
+	int fd, n = 0;
+
+	if (!arguments || width <= 1280)
+		return;
+	fprintf(stderr, "note: not enough video memory for %ux%u (%s, %ld kB free), using 1280x720 instead\n",
+		width, height, what, free_memory());
+	while (arguments[n] && n < 59) {
+		args[n] = arguments[n];
+		n++;
+	}
+	args[n++] = "-w";
+	args[n++] = "1280";
+	args[n++] = "-h";
+	args[n++] = "720";
+	args[n] = NULL;
+	for (fd = 3; fd < 256; fd++)
+		close(fd);
+	execv("/proc/self/exe", args);
+	perror("start again");
+}
+
 static void die(const char *what)
 {
+	int err = errno;
+
+	if (err == ENOMEM)
+		out_of_memory(what);
+	errno = err;
 	fprintf(stderr, "FAILED: %s: %s\n", what, strerror(errno));
 	exit(1);
 }
@@ -181,6 +232,8 @@ static unsigned int reqbufs(int fd, int type, int memory, const char *what)
 	if (xioctl(fd, VIDIOC_REQBUFS, &r))
 		die(what);
 	if (r.count < 2)
+		out_of_memory(what);
+	if (r.count < 2)
 		quit("the kernel gave fewer than 2 buffers (out of CMA memory?)");
 	return r.count > NBUF ? NBUF : r.count;
 }
@@ -293,6 +346,8 @@ int main(int argc, char **argv)
 		quit("the width must be a multiple of 16, and the height an even number");
 	if (volume < 0 || volume > SOUND_MAX_VOLUME)
 		quit("the volume must be 0 to 10");
+	if (!buffers)
+		buffers = width * height > 1280 * 720 ? 3 : NBUF;
 	if (buffers < 2 || buffers > NBUF)
 		quit("the number of buffers must be 2 to 4");
 
@@ -347,6 +402,7 @@ int main(int argc, char **argv)
 		struct sigaction sa = { .sa_handler = on_signal };
 		const char *auth = getenv("CAM264_AUTH");
 
+		arguments = argv;
 		sigaction(SIGINT, &sa, NULL);
 		sigaction(SIGTERM, &sa, NULL);
 		if (rtsp_open(port, auth && *auth ? auth : NULL, fps))
@@ -445,6 +501,9 @@ int main(int argc, char **argv)
 	else
 		printf("encoding %u frames, %ux%u, %s\n", frames, width, height,
 		       use_pattern ? "test pattern" : "camera");
+
+	arguments = NULL;
+	printf("%u buffers, %ld kB of video memory left\n", buffers, free_memory());
 
 	getrusage(RUSAGE_SELF, &ru0);
 	start = now();

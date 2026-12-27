@@ -83,13 +83,14 @@ done
 sleep 5
 if ! systemctl is-active -q pinecam; then
 	echo "PROBLEM: the stream did not start. The log says:"
+	grep -E 'MemAvailable|Cma' /proc/meminfo
 	journalctl -u pinecam -b -n 20 --no-pager
 	exit 1
 fi
 . /etc/default/pinecam
 address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 echo
-journalctl -u pinecam -b -n 5 -o cat --no-pager | grep -E '^(streaming on|note:)'
+journalctl -u pinecam -b -n 15 -o cat --no-pager | grep -E '^(streaming on|note:|[0-9] buffers)' | tail -4
 echo "The camera is live. Open this address in VLC (Media, Open Network Stream):"
 echo
 echo "  rtsp://${CAM264_AUTH:+$CAM264_AUTH@}${address:-$(hostname)}:$PORT/"

@@ -123,3 +123,19 @@ room at -30 dB. Much of the noise is below 80 Hz, so `stream/src/sound.c` filter
 after switching on is a loud click.
 
 **Not checked:** the speaker. The faceboard schematic shows an AW8155 amplifier with two speaker connectors.
+
+## 1080p can run out of video memory at the start
+
+```
+FAILED: start encoder input: Cannot allocate memory
+```
+
+The 1080p stream used 4 buffers of each kind, which nearly fill the 32 MB of video memory (CMA). The encoder needs a
+few large unbroken blocks, so it can fail while several megabytes are still free in pieces. The mode test had passed
+because it emptied the file caches before each run; the installed stream didn't.
+
+**Seen on the board:** the installed stream failed this way at every restart.
+
+**Checked in the emulator:** with 24 MB of video memory, 4 buffers give the same error with 7 MB free, and 3 buffers
+work with 6 MB left. Above 1280x720 `cam264` now uses 3 buffers, which saves about 4 MB. The start script empties the
+caches first, and if 1080p still doesn't fit, the stream starts at 720p.

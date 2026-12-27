@@ -19,6 +19,10 @@ if [ ! -d /proc/device-tree/soc/video-codec@1c0e000 ]; then
 	mkdir -p "$overlay" || exit 1
 	cat "$(dirname "$0")/pinecube-video-engine.dtbo" > "$overlay/dtbo" || exit 1
 fi
+# Large pictures need big blocks of memory. File caches can be in the way.
+sync
+echo 3 > /proc/sys/vm/drop_caches
+echo 1 > /proc/sys/vm/compact_memory
 [ -d /sys/module/sunxi_cedrus ] || modprobe sunxi-cedrus || exit 1
 modprobe ov5640
 modprobe sun6i-csi
