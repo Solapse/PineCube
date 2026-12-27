@@ -21,7 +21,8 @@ cam264=/usr/local/lib/pinecam/cam264
 
 finish() {
 	trap - EXIT INT TERM HUP
-	pkill -x cam264 && sleep 1
+	pkill -x cam264
+	sleep 3
 	systemctl start pinecam
 	sleep 8
 	systemctl is-active -q pinecam && echo "The live stream is running again." ||
@@ -40,6 +41,8 @@ systemctl stop pinecam
 run() {
 	local job
 	echo "== $1: multiplier $2, polarity $3"
+	# The camera keeps its settings until it has been off for a second
+	sleep 3
 	$cam264 -n 90 -r 15 -w 1920 -h 1080 -q 34 "speed/$1.h264" &
 	job=$!
 	sleep 2.5

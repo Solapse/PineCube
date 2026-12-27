@@ -7,6 +7,7 @@ Environment=WIDTH=1280 HEIGHT=720 SOUND=0
 EnvironmentFile=/etc/default/pinecam
 ExecStartPre=+/usr/local/lib/pinecam/start-video-engine.sh
 ExecStart=/usr/local/lib/pinecam/cam264 -s ${PORT} -w ${WIDTH} -h ${HEIGHT} -r ${FPS} -g ${GOP} -q ${QP} -b ${KBPS} -a ${SOUND} $OPTIONS
+ExecStartPost=+/usr/local/lib/pinecam/camera-speed.sh
 DynamicUser=yes
 SupplementaryGroups=video audio
 NoNewPrivileges=yes

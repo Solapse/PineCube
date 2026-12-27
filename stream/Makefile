@@ -7,7 +7,7 @@ CROSS_COMPILE ?= arm-linux-gnueabihf-
 CFLAGS ?= -O2 -Wall -Wextra
 DTC ?= dtc
 BUILT = cam264 pinecube-video-engine.dtbo speed-test
-FILES = $(BUILT) install.sh start-video-engine.sh pinecam-mode pinecam.service README.txt src \
+FILES = $(BUILT) install.sh start-video-engine.sh camera-speed.sh pinecam-mode pinecam.service README.txt src \
 	$(wildcard driver)
 
 all: pinecam.tar.gz

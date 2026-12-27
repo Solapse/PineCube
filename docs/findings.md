@@ -98,8 +98,20 @@ The camera sends its data over 8 parallel lines. The driver's settings give thes
 | 640x480 at 60 fps | about 120 MHz (estimate) | 0.2 |
 | 1920x1080 at 30 fps | 168 MHz | more than 6000 |
 
-So the likely cause is that 168 MHz is too fast for this board to read reliably. That isn't proven.
-`modes/test-1080p-speed.sh` tries the speeds in between, and the other clock edge.
+So the likely cause is that 168 MHz is too fast for this board to read reliably.
+
+`modes/test-1080p-speed.sh` tested that by changing only the camera's clock:
+
+| 1080p at | Clock | Normal clock edge | Other clock edge |
+|---|---|---|---|
+| 15 fps | 84 MHz | clean | coloured specks |
+| 20 fps | 112 MHz | clean | coloured specks |
+| 24 fps | 134 MHz | a few wrong pixels in 100,000 | coloured specks |
+| 30 fps | 168 MHz | broken lines | broken lines and specks |
+
+So the clock speed is the cause, and the edge that the device tree sets is the right one. The kernel's camera
+driver only offers 15 and 30 fps for 1080p. `stream/camera-speed.sh` sets the clock for 20 fps after the stream
+starts, with a margin below the first errors.
 
 ## 9. 5 megapixels needs more video memory
 

@@ -16,6 +16,7 @@ Measured on a real PineCube with Armbian (kernel 6.18.71):
 | 640x480 at 60 fps | good | 60.8 | 15% |
 | 1280x720 at 30 fps | good | 30.7 | 12% |
 | 1920x1080 at 15 fps | good, most detail | 15.1 | 18% |
+| 1920x1080 at 20 fps | good | 20.3 | 13%, at a lower quality |
 | 1920x1080 at 30 fps | broken: coloured lines in every frame | 31.2 | 32% |
 | 2592x1944 at 15 fps | doesn't start, not enough video memory | none | none |
 
@@ -59,7 +60,8 @@ The lens has manual focus: turn it while you watch the stream.
 The microphone's volume is `SOUND` in `/etc/default/pinecam`, 1 to 10, or 0 for no sound. Then run
 `systemctl restart pinecam`.
 
-To change the picture size, run `pinecam-mode 1080p`, `pinecam-mode 720p` or `pinecam-mode 480p` on the board.
+To change the picture size, run `pinecam-mode 1080p`, `pinecam-mode 1080p20` (20 fps), `pinecam-mode 720p`
+or `pinecam-mode 480p` on the board.
 1080p needs the updated encoder driver for your kernel in `pinecam/driver/<kernel version>/sunxi-cedrus.ko`.
 Without it the stream uses 720p.
 

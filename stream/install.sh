@@ -27,7 +27,7 @@ fi
 set -e
 systemctl stop pinecam 2>/dev/null || true
 mkdir -p /usr/local/lib/pinecam
-install -m 755 cam264 start-video-engine.sh /usr/local/lib/pinecam/
+install -m 755 cam264 start-video-engine.sh camera-speed.sh speed-test/camreg /usr/local/lib/pinecam/
 install -m 644 pinecube-video-engine.dtbo /usr/local/lib/pinecam/
 install -m 755 pinecam-mode /usr/local/bin/
 for driver in driver/*/sunxi-cedrus.ko; do
@@ -43,7 +43,7 @@ if [ ! -e /etc/default/pinecam ]; then
 CAM264_AUTH=pine:$password
 PORT=8554
 # The command pinecam-mode sets the next five. The camera has these sizes:
-# 1920x1080 at 15 frames a second, 1280x720 at 15 or 30, 640x480 at 15, 30 or 60
+# 1920x1080 at 15 or 20 frames a second, 1280x720 at 15 or 30, 640x480 at 15, 30 or 60
 WIDTH=1920
 HEIGHT=1080
 FPS=15
@@ -95,4 +95,4 @@ echo "The camera is live. Open this address in VLC (Media, Open Network Stream):
 echo
 echo "  rtsp://${CAM264_AUTH:+$CAM264_AUTH@}${address:-$(hostname)}:$PORT/"
 echo
-echo "To change the picture size: pinecam-mode 1080p, 720p or 480p"
+echo "To change the picture size: pinecam-mode 1080p, 1080p20, 720p or 480p"
