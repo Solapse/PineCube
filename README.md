@@ -33,7 +33,9 @@ For 1080p the camera uses only the middle of its sensor, so 720p shows more of t
 The built-in microphone works with Armbian's own kernel. The stream carries it as G.711 A-law (PCMA, 8 kHz mono),
 which needs hardly any CPU and plays in browsers over WebRTC as it is.
 
-Not tested on hardware yet: sound in the live stream, the speaker, and H.264 decoding.
+Sound in the live stream plays in VLC, together with 1080p video from the real board.
+
+Not tested on hardware yet: the speaker, and H.264 decoding.
 
 ## Use it
 

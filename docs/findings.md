@@ -139,3 +139,6 @@ because it emptied the file caches before each run; the installed stream didn't.
 **Checked in the emulator:** with 24 MB of video memory, 4 buffers give the same error with 7 MB free, and 3 buffers
 work with 6 MB left. Above 1280x720 `cam264` now uses 3 buffers, which saves about 4 MB. The start script empties the
 caches first, and if 1080p still doesn't fit, the stream starts at 720p.
+
+**Checked on the board:** the corrected version streams 1080p with sound. `CmaFree` was 2024 kB at the start, but file
+caches can also occupy that memory, so it isn't all in use by the video.
