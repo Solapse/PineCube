@@ -30,7 +30,10 @@ The CPU use depends on the amount of data more than on the picture size: 720p at
 
 For 1080p the camera uses only the middle of its sensor, so 720p shows more of the room.
 
-Not tested on hardware yet: H.264 decoding.
+The built-in microphone works with Armbian's own kernel. The stream carries it as G.711 A-law (PCMA, 8 kHz mono),
+which needs hardly any CPU and plays in browsers over WebRTC as it is.
+
+Not tested on hardware yet: sound in the live stream, the speaker, and H.264 decoding.
 
 ## Use it
 
@@ -50,6 +53,9 @@ You need a Linux PC to build with, a microSD card and Ethernet.
    on your own network.
 
 The lens has manual focus: turn it while you watch the stream.
+
+The microphone's volume is `SOUND` in `/etc/default/pinecam`, 1 to 10, or 0 for no sound. Then run
+`systemctl restart pinecam`.
 
 To change the picture size, run `pinecam-mode 1080p`, `pinecam-mode 720p` or `pinecam-mode 480p` on the board.
 1080p needs the updated encoder driver for your kernel in `pinecam/driver/<kernel version>/sunxi-cedrus.ko`.

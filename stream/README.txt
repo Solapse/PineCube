@@ -1,12 +1,14 @@
 PineCube live stream
 ====================
 
-Sends the PineCube's camera over the network as H.264. The video engine does the
-compression, so the processor stays free.
+Sends the PineCube's camera over the network as H.264, with sound from its
+microphone as G.711 (PCMA). The video engine does the video compression, so the
+processor stays free.
 
 Install, as root on the PineCube:   bash install.sh
 Remove:                             bash install.sh remove
 Picture size:                       pinecam-mode 1080p   (or 720p, 480p)
+Sound:                              SOUND= in the settings, 1 to 10, or 0 for none
 Settings:                           /etc/default/pinecam
                                     then: systemctl restart pinecam
 Log:                                journalctl -u pinecam

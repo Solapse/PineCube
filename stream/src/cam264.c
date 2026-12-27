@@ -8,12 +8,13 @@
  *
  * -p encodes a moving test pattern instead of the camera.
  *
- *   cam264 -s port [-b kbit/s] [-R] [options above]
+ *   cam264 -s port [-b kbit/s] [-R] [-a volume] [options above]
  *
  * -s serves the video live as rtsp://address:port/ until it is stopped. If the
  *    environment has CAM264_AUTH=user:password, viewers must give those.
  * -b is the most the stream should use on average; quality drops to stay below.
  * -R turns the picture upside down.
+ * -a adds sound from the microphone, at volume 1 to 10. 0 is no sound.
  *
  * -B measures the encoder alone: test pictures that are drawn once, as fast as
  *    the encoder takes them.
@@ -36,6 +37,7 @@
 #include <linux/v4l2-subdev.h>
 #include <linux/videodev2.h>
 #include "rtsp.h"
+#include "sound.h"
 
 #define NBUF 4		/* most buffers of each kind */
 #define CODED_MIN (512 * 1024)
@@ -254,7 +256,7 @@ int main(int argc, char **argv)
 	unsigned int nal[32] = { 0 };
 	int use_pattern = 0, opt, cam = -1, enc, old_driver, upside_down = 0, last_in = -1;
 	unsigned int mbs, skip = WARM_UP, since_key = 0, cur_qp, window = 0, window_bytes = 0;
-	int need_key = 0, bench = 0;
+	int need_key = 0, bench = 0, volume = 0, mic = -1;
 	size_t raw_len[NBUF], coded_len[NBUF], total = 0;
 	void *raw[NBUF] = { 0 }, *coded[NBUF];
 	int dmabuf[NBUF], is_free[NBUF] = { 0 };
@@ -266,7 +268,7 @@ int main(int argc, char **argv)
 	double cpu;
 	FILE *out = NULL;
 
-	while ((opt = getopt(argc, argv, "pn:r:w:h:q:g:s:b:RBN:")) != -1)
+	while ((opt = getopt(argc, argv, "pn:r:w:h:q:g:s:b:RBN:a:")) != -1)
 		switch (opt) {
 		case 'p': use_pattern = 1; break;
 		case 'n': frames = atoi(optarg); break;
@@ -280,14 +282,17 @@ int main(int argc, char **argv)
 		case 'R': upside_down = 1; break;
 		case 'B': bench = use_pattern = 1; break;
 		case 'N': buffers = atoi(optarg); break;
+		case 'a': volume = atoi(optarg); break;
 		default: return 2;
 		}
-	if (optind + !port != argc || !frames || !fps || !gop || qp > 51 || port > 65532) {
-		fprintf(stderr, "usage: %s [-p] [-n frames] [-r fps] [-w width] [-h height] [-q qp] [-g gop] [-b kbit/s] [-R] [-B] [-N buffers] out.h264 | -s port\n", argv[0]);
+	if (optind + !port != argc || !frames || !fps || !gop || qp > 51 || port > 65530) {
+		fprintf(stderr, "usage: %s [-p] [-n frames] [-r fps] [-w width] [-h height] [-q qp] [-g gop] [-b kbit/s] [-R] [-B] [-N buffers] out.h264 | -s port [-a volume]\n", argv[0]);
 		return 2;
 	}
 	if (width % 16 || height % 2 || width < 128 || height < 128)
 		quit("the width must be a multiple of 16, and the height an even number");
+	if (volume < 0 || volume > SOUND_MAX_VOLUME)
+		quit("the volume must be 0 to 10");
 	if (buffers < 2 || buffers > NBUF)
 		quit("the number of buffers must be 2 to 4");
 
@@ -346,6 +351,12 @@ int main(int argc, char **argv)
 		sigaction(SIGTERM, &sa, NULL);
 		if (rtsp_open(port, auth && *auth ? auth : NULL, fps))
 			die("start the network server");
+		if (volume) {
+			mic = sound_open(-1, volume);
+			if (mic < 0)
+				fprintf(stderr, "note: no microphone, so the video has no sound\n");
+			rtsp_has_audio(mic >= 0);
+		}
 	}
 
 	/* Camera */
@@ -429,8 +440,8 @@ int main(int argc, char **argv)
 	if (!use_pattern)
 		stream(cam, CAP, 1, "start camera");
 	if (port)
-		printf("streaming on port %u, %ux%u, %u fps, %s\n", port, width, height, fps,
-		       use_pattern ? "test pattern" : "camera");
+		printf("streaming on port %u, %ux%u, %u fps, %s, %s\n", port, width, height, fps,
+		       use_pattern ? "test pattern" : "camera", mic >= 0 ? "with sound" : "no sound");
 	else
 		printf("encoding %u frames, %ux%u, %s\n", frames, width, height,
 		       use_pattern ? "test pattern" : "camera");
@@ -438,10 +449,11 @@ int main(int argc, char **argv)
 	getrusage(RUSAGE_SELF, &ru0);
 	start = now();
 	while (!stopped && (port || done < frames)) {
-		struct pollfd p[2 + RTSP_MAX_POLL] = {
+		struct pollfd p[3 + RTSP_MAX_POLL] = {
 			{ .fd = enc, .events = POLLIN | POLLOUT },
-			{ .fd = cam, .events = POLLIN } };
-		unsigned int npoll = 2;
+			{ .fd = cam, .events = POLLIN },
+			{ .fd = mic, .events = POLLIN } };
+		unsigned int npoll = 3;
 		struct v4l2_buffer b;
 
 		/*
@@ -473,6 +485,11 @@ int main(int argc, char **argv)
 			die("poll");
 		if (port) {
 			rtsp_service();
+			if (mic >= 0 && sound_service()) {
+				fprintf(stderr, "note: the microphone stopped, the video goes on without sound\n");
+				mic = -1;
+				rtsp_has_audio(0);
+			}
 			need_key |= rtsp_wants_key();
 			/* Two key frames in a row would look like one to a decoder. */
 			if (need_key && since_key >= 4) {

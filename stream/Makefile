@@ -12,8 +12,8 @@ FILES = $(BUILT) install.sh start-video-engine.sh pinecam-mode pinecam.service R
 
 all: pinecam.tar.gz
 
-cam264: src/cam264.c src/rtsp.c src/rtsp.h
-	$(CROSS_COMPILE)gcc $(CFLAGS) -static -s -o $@ src/cam264.c src/rtsp.c
+cam264: $(addprefix src/,cam264.c rtsp.c rtsp.h sound.c sound.h mic.c mic.h)
+	$(CROSS_COMPILE)gcc $(CFLAGS) -static -s -o $@ $(filter %.c,$^)
 
 speed-test: src/camreg.c ../modes/test-1080p-speed.sh
 	mkdir -p $@

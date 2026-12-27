@@ -58,6 +58,14 @@ OPTIONS=
 EOF
 	)
 fi
+# Settings from before there was sound
+if ! grep -q "^SOUND=" /etc/default/pinecam; then
+	[ -z "$(tail -c 1 /etc/default/pinecam)" ] || echo >> /etc/default/pinecam
+	cat >> /etc/default/pinecam <<EOF
+# Volume of the microphone, 1 to 10. 0 leaves the sound out.
+SOUND=8
+EOF
+fi
 systemctl daemon-reload
 # Settings of the first version have no picture size
 if ! grep -q "^WIDTH=" /etc/default/pinecam; then

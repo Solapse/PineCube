@@ -3,12 +3,12 @@ Description=Live H.264 video from the PineCube camera
 After=network.target systemd-udevd.service
 
 [Service]
-Environment=WIDTH=1280 HEIGHT=720
+Environment=WIDTH=1280 HEIGHT=720 SOUND=0
 EnvironmentFile=/etc/default/pinecam
 ExecStartPre=+/usr/local/lib/pinecam/start-video-engine.sh
-ExecStart=/usr/local/lib/pinecam/cam264 -s ${PORT} -w ${WIDTH} -h ${HEIGHT} -r ${FPS} -g ${GOP} -q ${QP} -b ${KBPS} $OPTIONS
+ExecStart=/usr/local/lib/pinecam/cam264 -s ${PORT} -w ${WIDTH} -h ${HEIGHT} -r ${FPS} -g ${GOP} -q ${QP} -b ${KBPS} -a ${SOUND} $OPTIONS
 DynamicUser=yes
-SupplementaryGroups=video
+SupplementaryGroups=video audio
 NoNewPrivileges=yes
 Restart=always
 RestartSec=5

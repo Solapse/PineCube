@@ -105,3 +105,21 @@ So the likely cause is that 168 MHz is too fast for this board to read reliably.
 
 The kernel sets aside 32 MB for video buffers. 2592x1944 needs about 38 MB, so the encoder can't start
 ("Cannot allocate memory"). 1080p fits with less than 2 MB to spare.
+
+## Sound needs no patches any more
+
+PINE64's documentation says sound needs special patches, which was true for kernel 5.13. In Armbian's 6.18.71:
+
+- The device tree already switches the codec on, with the microphone on MIC1 (bias from MBIAS), the speaker on
+  LINEOUT and its amplifier's enable pin on PG6. This is what Daniel Fullmer's old patch did.
+- The V3's analog part uses the driver's H3 settings, which have MBIAS and LINEOUT, so his driver change isn't needed.
+
+**Checked in the emulator:** the image's own kernel and device tree register the card "V3s Audio Codec", with a
+capture and a playback device, and hold the amplifier's pin low.
+
+**Checked on the board:** three 8-second recordings at 16 kHz while the video was streaming, with no gaps and with
+speech in them. With 42 dB of microphone boost, quiet moments are at about -47 dB and speech from another part of the
+room at -30 dB. Much of the noise is below 80 Hz, so `stream/src/sound.c` filters that out. The first half second
+after switching on is a loud click.
+
+**Not checked:** the speaker. The faceboard schematic shows an AW8155 amplifier with two speaker connectors.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * A small RTSP server for one H.264 stream (RFC 2326, RFC 6184).
+ * A small RTSP server for one H.264 stream (RFC 2326, RFC 6184) with G.711 sound
+ * (RFC 3551).
  *
- * All clients get the same RTP stream. A client that can't keep up loses whole
+ * All clients get the same RTP streams. A client that can't keep up loses whole
  * pictures until the next key frame, and never holds up the camera.
  */
 #define _GNU_SOURCE
@@ -25,16 +26,28 @@
 #define TIMEOUT 60		/* seconds without a sign of life */
 #define REQUEST_MAX 4096
 #define PARAM_MAX 128
+#define AUDIO_MAX 1000		/* bytes of sound in a packet */
+#define BACKLOG (256 << 10)	/* a client this far behind gets no more sound */
+#define REPORT 5		/* seconds between sender reports */
+
+enum { VIDEO, AUDIO, TRACKS };
 
 enum transport { NONE, TCP, UDP };
+
+/* How a client gets one of the tracks */
+struct delivery {
+	enum transport transport;
+	uint8_t channel;		/* RTP channel for TCP, RTCP is the next */
+	uint16_t rtp_port, rtcp_port;	/* for UDP */
+	double reported;
+};
 
 struct client {
 	int fd;
 	struct sockaddr_in addr;
-	enum transport transport;
+	struct delivery track[TRACKS];
 	int playing, wait_key;
-	uint8_t channel;		/* RTP channel for TCP, RTCP is the next */
-	uint16_t rtp_port, rtcp_port;	/* for UDP */
+	int started;			/* has a picture; sound starts after it */
 	uint32_t session;
 	double alive;
 	char in[REQUEST_MAX + 1];
@@ -44,7 +57,7 @@ struct client {
 };
 
 static struct client clients[RTSP_MAX_CLIENTS];
-static int listen_fd = -1, rtp_fd = -1, rtcp_fd = -1;
+static int listen_fd = -1;
 static unsigned int stream_fps;
 static char *auth64;
 static int want_key;
@@ -52,11 +65,22 @@ static int want_key;
 static uint8_t sps[PARAM_MAX], pps[PARAM_MAX];
 static size_t sps_len, pps_len;
 
+/* One RTP stream for each track */
+static struct stream {
+	int rtp_fd, rtcp_fd;
+	uint8_t type;
+	unsigned int clock;
+	uint16_t seq;
+	uint32_t ssrc, base, packets, bytes;
+} streams[TRACKS] = {
+	[VIDEO] = { .rtp_fd = -1, .rtcp_fd = -1, .type = 96, .clock = 90000 },
+	[AUDIO] = { .rtp_fd = -1, .rtcp_fd = -1, .type = 8, .clock = RTSP_AUDIO_RATE },
+};
+static int has_audio;
+static int64_t audio_pos = -1;	/* samples since the clock's zero */
+
 static uint8_t *packets;	/* '$', channel, length, RTP packet; repeated */
 static size_t packets_len, packets_size;
-static uint16_t seq;
-static uint32_t ssrc, rtp_base, rtp_packets, rtp_bytes;
-static double last_report;
 
 static double now(void)
 {
@@ -117,14 +141,22 @@ int rtsp_open(unsigned int port, const char *auth, unsigned int fps)
 {
 	uint32_t r[3];
 	int i, size = 1 << 20;
+	unsigned int rtp_port = (port + 2) & ~1u;
 
 	for (i = 0; i < RTSP_MAX_CLIENTS; i++)
 		clients[i].fd = -1;
-	if (getrandom(r, sizeof(r), 0) != sizeof(r))
-		return -1;
-	ssrc = r[0];
-	rtp_base = r[1];
-	seq = r[2];
+	/* RTP wants an even port, with RTCP on the one after it. */
+	for (i = 0; i < TRACKS; i++) {
+		if (getrandom(r, sizeof(r), 0) != sizeof(r))
+			return -1;
+		streams[i].ssrc = r[0];
+		streams[i].base = r[1];
+		streams[i].seq = r[2];
+		streams[i].rtp_fd = listener(SOCK_DGRAM, rtp_port + 2 * i);
+		streams[i].rtcp_fd = listener(SOCK_DGRAM, rtp_port + 2 * i + 1);
+		if (streams[i].rtp_fd < 0 || streams[i].rtcp_fd < 0)
+			return -1;
+	}
 	stream_fps = fps;
 	if (auth) {
 		auth64 = malloc(strlen(auth) * 4 / 3 + 8);
@@ -133,14 +165,17 @@ int rtsp_open(unsigned int port, const char *auth, unsigned int fps)
 		base64(auth64, (const uint8_t *)auth, strlen(auth));
 	}
 	listen_fd = listener(SOCK_STREAM, port);
-	/* RTP wants an even port, with RTCP on the one after it. */
-	rtp_fd = listener(SOCK_DGRAM, (port + 2) & ~1u);
-	rtcp_fd = listener(SOCK_DGRAM, ((port + 2) & ~1u) + 1);
-	if (listen_fd < 0 || rtp_fd < 0 || rtcp_fd < 0)
+	if (listen_fd < 0)
 		return -1;
-	if (setsockopt(rtp_fd, SOL_SOCKET, SO_SNDBUFFORCE, &size, sizeof(size)))
-		setsockopt(rtp_fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+	i = streams[VIDEO].rtp_fd;
+	if (setsockopt(i, SOL_SOCKET, SO_SNDBUFFORCE, &size, sizeof(size)))
+		setsockopt(i, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
 	return 0;
+}
+
+void rtsp_has_audio(int on)
+{
+	has_audio = on;
 }
 
 static void drop(struct client *c, const char *why)
@@ -271,29 +306,36 @@ static int describe(struct client *c, const char *req, const char *url)
 		 "v=0\r\no=- %u 1 IN IP4 0.0.0.0\r\ns=PineCube\r\nc=IN IP4 0.0.0.0\r\n"
 		 "t=0 0\r\na=control:*\r\na=range:npt=now-\r\nm=video 0 RTP/AVP 96\r\n"
 		 "a=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1%s\r\n"
-		 "a=framerate:%u\r\na=control:trackID=0\r\n", ssrc, params, stream_fps);
+		 "a=framerate:%u\r\na=control:trackID=0\r\n%s", streams[VIDEO].ssrc, params,
+		 stream_fps, has_audio ?
+		 "m=audio 0 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\na=control:trackID=1\r\n" : "");
 	snprintf(headers, sizeof(headers), "Content-Base: %.500s%s\r\nContent-Type: application/sdp\r\n",
 		 url, url[0] && url[strlen(url) - 1] == '/' ? "" : "/");
 	return reply(c, req, "200 OK", headers, sdp);
 }
 
-static int setup(struct client *c, const char *req)
+static int setup(struct client *c, const char *req, const char *url)
 {
 	const char *t = header(req, "Transport"), *p;
+	int track = strstr(url, "trackID=1") ? AUDIO : VIDEO;
+	struct delivery *d = &c->track[track];
+	uint32_t ssrc = streams[track].ssrc;
 	char line[256], headers[400];
 	unsigned int a, b;
 
 	if (c->playing)
 		return reply(c, req, "455 Method Not Valid in This State", "", NULL);
+	if (track == AUDIO && !has_audio)
+		return reply(c, req, "404 Not Found", "", NULL);
 	line[0] = 0;
 	if (t)
 		snprintf(line, sizeof(line), "%.*s", (int)strcspn(t, "\r\n"), t);
 	if (strcasestr(line, "RTP/AVP/TCP")) {
 		p = strcasestr(line, "interleaved=");
 		if (!p || sscanf(p + 12, "%u", &a) != 1 || a > 254)
-			a = 0;
-		c->transport = TCP;
-		c->channel = a;
+			a = track * 2;
+		d->transport = TCP;
+		d->channel = a;
 		snprintf(line, sizeof(line), "RTP/AVP/TCP;unicast;interleaved=%u-%u;ssrc=%08X",
 			 a, a + 1, ssrc);
 	} else if (strcasestr(line, "RTP/AVP") && !strcasestr(line, "multicast") &&
@@ -306,10 +348,10 @@ static int setup(struct client *c, const char *req)
 			b = a + 1;
 		if (n < 1 || !a || a > 65535 || b > 65535)
 			return reply(c, req, "400 Bad Request", "", NULL);
-		c->transport = UDP;
-		c->rtp_port = a;
-		c->rtcp_port = b;
-		getsockname(rtp_fd, (struct sockaddr *)&own, &len);
+		d->transport = UDP;
+		d->rtp_port = a;
+		d->rtcp_port = b;
+		getsockname(streams[track].rtp_fd, (struct sockaddr *)&own, &len);
 		snprintf(line, sizeof(line),
 			 "RTP/AVP;unicast;client_port=%u-%u;server_port=%u-%u;ssrc=%08X",
 			 a, b, ntohs(own.sin_port), ntohs(own.sin_port) + 1, ssrc);
@@ -343,13 +385,17 @@ static int request(struct client *c, const char *req)
 	if (!strcmp(method, "DESCRIBE"))
 		return describe(c, req, url);
 	if (!strcmp(method, "SETUP"))
-		return setup(c, req);
+		return setup(c, req, url);
 	if (!strcmp(method, "PLAY")) {
-		if (c->transport == NONE)
+		if (c->track[VIDEO].transport == NONE && c->track[AUDIO].transport == NONE)
 			return reply(c, req, "455 Method Not Valid in This State", "", NULL);
 		if (!c->playing) {
 			c->playing = c->wait_key = want_key = 1;
-			printf("viewer started, over %s\n", c->transport == TCP ? "TCP" : "UDP");
+			c->started = c->track[VIDEO].transport == NONE;
+			printf("viewer started, over %s, %s\n",
+			       c->track[VIDEO].transport == UDP || c->track[AUDIO].transport == UDP ?
+			       "UDP" : "TCP",
+			       c->track[AUDIO].transport == NONE ? "without sound" : "with sound");
 		}
 		return reply(c, req, "200 OK", headers, NULL);
 	}
@@ -454,7 +500,8 @@ unsigned int rtsp_poll(struct pollfd *p)
 	unsigned int i, n = 0;
 
 	p[n++] = (struct pollfd){ .fd = listen_fd, .events = POLLIN };
-	p[n++] = (struct pollfd){ .fd = rtcp_fd, .events = POLLIN };
+	for (i = 0; i < TRACKS; i++)
+		p[n++] = (struct pollfd){ .fd = streams[i].rtcp_fd, .events = POLLIN };
 	for (i = 0; i < RTSP_MAX_CLIENTS; i++)
 		if (clients[i].fd >= 0)
 			p[n++] = (struct pollfd){ .fd = clients[i].fd,
@@ -468,20 +515,24 @@ void rtsp_service(void)
 	socklen_t len = sizeof(from);
 	double t = now();
 	char buf[1500];
-	int i;
+	int i, k;
 
-	/* An RTCP report from a UDP viewer shows that it is still there. */
-	while (recvfrom(rtcp_fd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &len) >= 0) {
-		for (i = 0; i < RTSP_MAX_CLIENTS; i++)
-			if (clients[i].fd >= 0 && clients[i].transport == UDP &&
-			    clients[i].rtcp_port == ntohs(from.sin_port) &&
-			    !memcmp(&clients[i].addr.sin_addr, &from.sin_addr, sizeof(from.sin_addr)))
-				clients[i].alive = t;
-		len = sizeof(from);
+	for (k = 0; k < TRACKS; k++) {
+		/* An RTCP report from a UDP viewer shows that it is still there. */
+		while (recvfrom(streams[k].rtcp_fd, buf, sizeof(buf), 0,
+				(struct sockaddr *)&from, &len) >= 0) {
+			for (i = 0; i < RTSP_MAX_CLIENTS; i++)
+				if (clients[i].fd >= 0 && clients[i].track[k].transport == UDP &&
+				    clients[i].track[k].rtcp_port == ntohs(from.sin_port) &&
+				    !memcmp(&clients[i].addr.sin_addr, &from.sin_addr,
+					    sizeof(from.sin_addr)))
+					clients[i].alive = t;
+			len = sizeof(from);
+		}
+		/* Holes that a router punched for RTP; nothing to read there. */
+		while (recv(streams[k].rtp_fd, buf, sizeof(buf), 0) >= 0)
+			;
 	}
-	/* Holes that a router punched for RTP; nothing to read there. */
-	while (recv(rtp_fd, buf, sizeof(buf), 0) >= 0)
-		;
 
 	for (i = 0; i < RTSP_MAX_CLIENTS; i++) {
 		struct client *c = &clients[i];
@@ -529,19 +580,25 @@ static uint8_t *add_packet(size_t len)
 	return p + 4;
 }
 
+/* Fills in the 12 bytes before the payload. */
+static void rtp_header(uint8_t *p, struct stream *s, size_t payload, int marker, uint32_t ts)
+{
+	p[0] = 0x80;
+	p[1] = s->type | (marker ? 0x80 : 0);
+	put16(p + 2, s->seq++);
+	put32(p + 4, ts);
+	put32(p + 8, s->ssrc);
+	s->packets++;
+	s->bytes += payload;
+}
+
 static uint8_t *add_rtp(size_t payload, int marker, uint32_t ts)
 {
 	uint8_t *p = add_packet(12 + payload);
 
 	if (!p)
 		return NULL;
-	p[0] = 0x80;
-	p[1] = 96 | (marker ? 0x80 : 0);
-	put16(p + 2, seq++);
-	put32(p + 4, ts);
-	put32(p + 8, ssrc);
-	rtp_packets++;
-	rtp_bytes += payload;
+	rtp_header(p, &streams[VIDEO], payload, marker, ts);
 	return p + 12;
 }
 
@@ -586,60 +643,85 @@ static void keep(uint8_t *to, size_t *to_len, const uint8_t *nal, size_t len)
 	}
 }
 
-/* The RTCP sender report ties RTP time to the wall clock. */
-static size_t sender_report(uint8_t *p, uint32_t ts)
+/*
+ * The RTCP sender report ties RTP time to the wall clock. Players need it to put
+ * sound and picture together. seconds is the time that belongs to ts.
+ */
+static size_t sender_report(uint8_t *p, const struct stream *s, uint32_t ts, double seconds)
 {
 	struct timespec t;
+	double wall;
 
 	clock_gettime(CLOCK_REALTIME, &t);
+	wall = t.tv_sec + t.tv_nsec / 1e9 - (now() - seconds);
 	p[0] = 0x80;
 	p[1] = 200;
 	put16(p + 2, 6);
-	put32(p + 4, ssrc);
-	put32(p + 8, t.tv_sec + 2208988800u);
-	put32(p + 12, ((uint64_t)t.tv_nsec << 32) / 1000000000);
+	put32(p + 4, s->ssrc);
+	put32(p + 8, (uint32_t)((uint64_t)wall + 2208988800u));
+	put32(p + 12, (wall - (uint64_t)wall) * 4294967296.0);
 	put32(p + 16, ts);
-	put32(p + 20, rtp_packets);
-	put32(p + 24, rtp_bytes);
+	put32(p + 20, s->packets);
+	put32(p + 24, s->bytes);
 	/* Source description with an empty name, which RTCP asks for */
 	p[28] = 0x81;
 	p[29] = 202;
 	put16(p + 30, 2);
-	put32(p + 32, ssrc);
+	put32(p + 32, s->ssrc);
 	put32(p + 36, 0x01000000);
 	return 40;
 }
 
-static void send_udp(struct client *c)
+/*
+ * Sends packets of one track to one client, after a sender report if one is due.
+ * The packets are as in the packets buffer, and get the client's channel number.
+ */
+static int deliver(struct client *c, int track, uint8_t *data, size_t size, uint32_t ts,
+		   double seconds)
 {
+	struct delivery *d = &c->track[track];
+	const struct stream *s = &streams[track];
 	struct sockaddr_in to = c->addr;
+	uint8_t report[4 + 40];
 	size_t pos, len;
+	int due = !d->reported || now() - d->reported > REPORT;
 
-	to.sin_port = htons(c->rtp_port);
-	for (pos = 0; pos < packets_len; pos += 4 + len) {
-		len = packets[pos + 2] << 8 | packets[pos + 3];
-		sendto(rtp_fd, packets + pos + 4, len, MSG_DONTWAIT,
-		       (struct sockaddr *)&to, sizeof(to));
+	if (due) {
+		d->reported = now();
+		report[0] = '$';
+		report[1] = d->channel + 1;
+		put16(report + 2, sender_report(report + 4, s, ts, seconds));
 	}
-}
-
-static int send_tcp(struct client *c)
-{
-	size_t pos;
-
-	if (packets[1] != c->channel)
-		for (pos = 0; pos < packets_len;
-		     pos += 4 + (packets[pos + 2] << 8 | packets[pos + 3]))
-			packets[pos + 1] = c->channel;
-	return client_write(c, packets, packets_len);
+	if (d->transport == UDP) {
+		to.sin_port = htons(d->rtcp_port);
+		if (due)
+			sendto(s->rtcp_fd, report + 4, 40, MSG_DONTWAIT,
+			       (struct sockaddr *)&to, sizeof(to));
+		to.sin_port = htons(d->rtp_port);
+		for (pos = 0; pos < size; pos += 4 + len) {
+			len = data[pos + 2] << 8 | data[pos + 3];
+			sendto(s->rtp_fd, data + pos + 4, len, MSG_DONTWAIT,
+			       (struct sockaddr *)&to, sizeof(to));
+		}
+		return 0;
+	}
+	if (data[1] != d->channel)
+		for (pos = 0; pos < size; pos += 4 + (data[pos + 2] << 8 | data[pos + 3]))
+			data[pos + 1] = d->channel;
+	if (due && client_write(c, report, sizeof(report)))
+		return -1;
+	if (client_write(c, data, size))
+		return -1;
+	if (!c->pending_len)
+		c->alive = now();
+	return 0;
 }
 
 int rtsp_frame(const uint8_t *data, size_t len, double seconds)
 {
-	uint32_t ts = rtp_base + (uint32_t)(uint64_t)(seconds * 90000);
+	uint32_t ts = streams[VIDEO].base + (uint32_t)(uint64_t)(seconds * streams[VIDEO].clock);
 	size_t pos, next, end;
-	uint8_t report[4 + 40];
-	int i, key = 0, send_report = 0;
+	int i, key = 0;
 
 	packets_len = 0;
 	for (pos = start_code(data, len, 0); pos < len; pos = next) {
@@ -662,17 +744,10 @@ int rtsp_frame(const uint8_t *data, size_t len, double seconds)
 	if (!packets_len)
 		return key;
 
-	if (now() - last_report > 5) {
-		last_report = now();
-		send_report = 1;
-		report[0] = '$';
-		put16(report + 2, sender_report(report + 4, ts));
-	}
 	for (i = 0; i < RTSP_MAX_CLIENTS; i++) {
 		struct client *c = &clients[i];
-		int err = 0;
 
-		if (c->fd < 0 || !c->playing)
+		if (c->fd < 0 || !c->playing || c->track[VIDEO].transport == NONE)
 			continue;
 		/* Still busy with an earlier picture: skip to a key frame. */
 		if (c->pending_len) {
@@ -682,24 +757,46 @@ int rtsp_frame(const uint8_t *data, size_t len, double seconds)
 		if (c->wait_key && !key)
 			continue;
 		c->wait_key = 0;
-		if (c->transport == UDP) {
-			struct sockaddr_in to = c->addr;
-
-			send_udp(c);
-			to.sin_port = htons(c->rtcp_port);
-			if (send_report)
-				sendto(rtcp_fd, report + 4, 40, MSG_DONTWAIT,
-				       (struct sockaddr *)&to, sizeof(to));
-		} else {
-			err = send_tcp(c);
-			report[1] = c->channel + 1;
-			if (!err && send_report)
-				err = client_write(c, report, sizeof(report));
-			if (!err && !c->pending_len)
-				c->alive = now();
-		}
-		if (err)
+		c->started = 1;
+		if (deliver(c, VIDEO, packets, packets_len, ts, seconds))
 			drop(c, "connection lost");
 	}
 	return key;
+}
+
+void rtsp_audio(const uint8_t *data, size_t len, double seconds)
+{
+	uint8_t p[4 + 12 + AUDIO_MAX];
+	int64_t ideal = seconds * RTSP_AUDIO_RATE;
+	uint32_t ts;
+	int i;
+
+	if (len > AUDIO_MAX)
+		return;
+	/*
+	 * Count samples, which gives players an even clock. After a gap, jump to the
+	 * right time; follow a slow drift one sample at a time.
+	 */
+	if (audio_pos < 0 || llabs(ideal - audio_pos) > RTSP_AUDIO_RATE / 10)
+		audio_pos = ideal;
+	else if (llabs(ideal - audio_pos) > RTSP_AUDIO_RATE / 200)
+		audio_pos += ideal > audio_pos ? 1 : -1;
+	ts = streams[AUDIO].base + (uint32_t)audio_pos;
+	seconds = (double)audio_pos / RTSP_AUDIO_RATE;
+	audio_pos += len;
+
+	p[0] = '$';
+	p[1] = 0;
+	put16(p + 2, 12 + len);
+	rtp_header(p + 4, &streams[AUDIO], len, 0, ts);
+	memcpy(p + 16, data, len);
+	for (i = 0; i < RTSP_MAX_CLIENTS; i++) {
+		struct client *c = &clients[i];
+
+		if (c->fd < 0 || !c->started || c->track[AUDIO].transport == NONE ||
+		    c->pending_len > BACKLOG)
+			continue;
+		if (deliver(c, AUDIO, p, 16 + len, ts, seconds))
+			drop(c, "connection lost");
+	}
 }
