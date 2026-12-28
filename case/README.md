@@ -8,8 +8,9 @@ roof. The infrared lights have their own small windows, away from the lens.
 | ![The case on its round stand](indoor.png) | ![The case hanging from its mount](outdoor.png) |
 
 **Version 3 has not been printed yet.** The first front was printed, and its openings hid part of the infrared lights. Version 3
-moves them closer to the lens. The parts fit together in the model, which leaves out the ribbon cables, but expect to adjust something. If you print it,
-please open an issue and say how it went. The two pictures above still show the older front. Print `case-front`, `lens-ring` and `lens-trim-open` first, to check that your board fits.
+moves them closer to the lens. The parts fit together in the model, which leaves out the ribbon cables, but expect to adjust
+something. If you print it, please open an issue and say how it went. The two pictures above still show the older front. Print
+`case-front`, `lens-ring` and `lens-trim-open` first, to check that your board fits.
 
 The case was drawn from scratch. The positions of the boards and connectors were measured in PINE64's own CAD files, and they
 match the photo of the V1.2 board. None of their files are included.
@@ -44,7 +45,9 @@ infrared through, so print them in black, or paint them matt black. Don't use bl
 ![The new front, with its sensor window above the lens](front.png)
 
 - The openings for the infrared lights reach 1.2 mm closer to the lens, so they no longer hide part of the lights.
-- There is a window for the sensor marked "DIR SENSOR". It is probably a light sensor.
+- There is a window for the sensor marked "DIR SENSOR". It is probably a light sensor, but it
+  didn't react to room light or a torch on the one board that was tested, and nothing in this repository uses it. Close the
+  window with acrylic or tape in any case, to keep water out.
 - `outdoor-back` has a loop for a safety cord. Its cable opening is now in the rear wall, 17 x 19 mm, with a new seal.
 - There is a cover for a PoE splitter.
 - `case-front` has a thin spot over the reset button.
