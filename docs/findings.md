@@ -113,10 +113,24 @@ So the clock speed is the cause, and the edge that the device tree sets is the r
 driver only offers 15 and 30 fps for 1080p. `stream/camera-speed.sh` sets the clock for 20 fps after the stream
 starts, with a margin below the first errors.
 
-## 9. 5 megapixels needs more video memory
+## 9. 5 megapixels froze the board, and the SD card was damaged
 
-The kernel sets aside 32 MB for video buffers. 2592x1944 needs about 38 MB, so the encoder can't start
-("Cannot allocate memory"). 1080p fits with less than 2 MB to spare.
+**Don't try 2592x1944 from the camera on a card you want to keep.** Streaming at that size froze the board in both
+tests, with the camera clock at 168 MHz and at 42 MHz. Afterwards the file system on the SD card was damaged: several
+inodes held the value `0x7e7e`, which looks like picture data. The likely cause is that the camera interface wrote
+outside its buffers, but that isn't proven. The buffer sizes and addresses in the `sun6i-csi` driver add up for this
+size, so the cause is still open.
+
+What does work, and what it needs:
+
+- **The encoder handles 5 megapixels.** With a test pattern instead of the camera it reached 26.6 fps on the board,
+  and the picture was correct.
+- **Video memory:** the kernel sets aside 32 MB, and 2592x1944 needs about 46 MB. 1080p fits with less than 3 MB to
+  spare.
+- **Starting with more:** in the emulator, `cma=48M` ran out of memory while unpacking the normal initramfs. `cma=56M`
+  started on the board without an initramfs, with `root=PARTUUID=...`.
+- **Blocks held by the file system:** large buffers then still failed with error -16, because the ext4 journal held
+  pages in that memory. Writing the journal out with the `EXT4_IOC_CHECKPOINT` ioctl first fixed it.
 
 ## Sound needs no patches any more
 
