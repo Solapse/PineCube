@@ -47,7 +47,7 @@ out of the way and goes to black and white at 5 frames a second. It has run thro
 You can talk through the speaker from a PC's browser: [talk/](talk/README.md).
 
 There's a design for a 3D-printed case, with a shelf stand and a mount for under a porch roof: [case/](case/README.md).
-Nobody has printed it yet.
+The current version hasn't been printed yet.
 
 ## Use it
 
