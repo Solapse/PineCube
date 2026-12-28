@@ -16,3 +16,5 @@ talk/check-voice
 talk/check-mixer
 night/pinecam-nightd
 night/simulate
+watchdog/pinecam-watchdogd
+watchdog/check.*

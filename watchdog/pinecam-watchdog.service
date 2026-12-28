@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0
+[Unit]
+Description=Restarts the PineCube if it freezes
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/lib/pinecam-watchdog/pinecam-watchdogd /dev/mmcblk0
+Restart=always
+RestartSec=2
+OOMScoreAdjust=-1000
+
+[Install]
+WantedBy=multi-user.target

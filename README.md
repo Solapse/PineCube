@@ -46,6 +46,8 @@ out of the way and goes to black and white at 5 frames a second. It has run thro
 
 You can talk through the speaker from a PC's browser: [talk/](talk/README.md).
 
+If the board freezes, it can restart by itself, with the chip's hardware watchdog: [watchdog/](watchdog/README.md).
+
 There's a design for a 3D-printed case, with a shelf stand and a mount for under a porch roof: [case/](case/README.md).
 The current version hasn't been printed yet.
 
@@ -97,6 +99,7 @@ new kernel or bootloader.
 | `stream/` | The encoder program (`cam264`), its small RTSP server, the device tree overlay and the installer |
 | `talk/` | The service and the web page for talking through the speaker |
 | `night/` | The service that switches between day and night |
+| `watchdog/` | The service that restarts the board after a freeze |
 | `decode/` | The test of the H.264 decoder, and a player that uses it |
 | `case/` | A 3D-printed case with two mounts: files to print, and the design |
 | `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
