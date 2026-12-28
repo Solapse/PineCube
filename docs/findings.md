@@ -113,13 +113,13 @@ So the clock speed is the cause, and the edge that the device tree sets is the r
 driver only offers 15 and 30 fps for 1080p. `stream/camera-speed.sh` sets the clock for 20 fps after the stream
 starts, with a margin below the first errors.
 
-## 9. 5 megapixels froze the board, and the SD card was damaged
+## 9. 5 megapixels froze the board, and files on the SD card were damaged
 
-**Don't try 2592x1944 from the camera on a card you want to keep.** Streaming at that size froze the board in both
+**Don't try 2592x1944 from the camera on a card with files you want to keep.** Streaming at that size froze the board in both
 tests, with the camera clock at 168 MHz and at 42 MHz. Afterwards the file system on the SD card was damaged: several
 inodes held the value `0x7e7e`, which looks like picture data. The likely cause is that the camera interface wrote
 outside its buffers, but that isn't proven. The buffer sizes and addresses in the `sun6i-csi` driver add up for this
-size, so the cause is still open.
+size, so the cause is still open. Nothing points to a fault in the card itself.
 
 What does work, and what it needs:
 

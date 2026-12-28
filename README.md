@@ -20,7 +20,7 @@ Measured on a real PineCube with Armbian (kernel 6.18.71):
 | 1920x1080 at 15 fps | good, most detail | 15.1 | 18% |
 | 1920x1080 at 20 fps | good | 20.3 | 13%, at a lower quality |
 | 1920x1080 at 30 fps | broken: coloured lines in every frame | 31.2 | 32% |
-| 2592x1944 | froze the board and likely damaged the SD card, see [findings](docs/findings.md) | none | none |
+| 2592x1944 | froze the board and likely damaged files on the SD card, see [findings](docs/findings.md) | none | none |
 
 The live stream works in VLC over RTSP, with sound, and starts by itself after a reboot. At 720p and 30 fps it
 uses about 17% of the CPU.
