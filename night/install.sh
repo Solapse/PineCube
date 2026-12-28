@@ -70,4 +70,4 @@ fi
 echo "Night vision is installed."
 pinecam-night status
 echo
-echo "Next, make the room dark and run: pinecam-night test"
+echo "If it stays black in the dark, make the room dark and run: pinecam-night test"

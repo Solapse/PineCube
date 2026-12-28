@@ -25,7 +25,7 @@ exposure itself, and hands back to the automatic exposure when something bright 
 
 The camera's I2C bus hung once while this program read it several times a second. It now makes about one
 short transfer a second. If the bus hangs again, `restart-camera.sh` reloads the camera's driver and
-restarts the stream. That part has not been tried on a real hang yet.
+restarts the stream. On the board that brought back a camera that had gone off.
 
 ## Wiring
 
