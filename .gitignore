@@ -10,3 +10,5 @@ stream/driver/
 decode/clips/
 decode/player/
 decode/player-build/
+night/pinecam-nightd
+night/simulate

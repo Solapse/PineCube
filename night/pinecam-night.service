@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0
+[Unit]
+Description=Night vision for the PineCube camera
+After=pinecam.service
+
+[Service]
+Environment=MODE=auto
+EnvironmentFile=/etc/default/pinecam-night
+ExecStart=/usr/local/lib/pinecam-night/pinecam-nightd ${MODE}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Controls the PineCube's night vision.
+settings=/etc/default/pinecam-night
+daemon=/usr/local/lib/pinecam-night/pinecam-nightd
+
+usage() {
+	echo "usage: pinecam-night auto|day|night|status|test"
+	echo "  auto    switch by itself (normal)"
+	echo "  day     infrared lights off, colour"
+	echo "  night   infrared lights on, black and white"
+	echo "  status  show what it is doing"
+	echo "  test    find out how the lights and the filter are wired. Needs a dark room"
+	exit 2
+}
+
+change() {
+	sed -i "s/^$1=.*/$1=$2/" "$settings"
+}
+
+case $1 in
+auto|day|night|status|test) ;;
+*) usage ;;
+esac
+if [ ! -w "$settings" ]; then
+	echo "Please run this as root, after installing pinecam-night"
+	exit 1
+fi
+
+case $1 in
+status)
+	. "$settings"
+	echo "mode: $MODE"
+	echo "service: $(systemctl is-active pinecam-night)"
+	echo "light: $("$daemon" light 2>&1) (night starts below $NIGHT_BELOW)"
+	journalctl -u pinecam-night -b -n 10 -o cat --no-pager
+	;;
+test)
+	. "$settings"
+	export LED_ON FILTER_DAY NIGHT_BELOW NIGHT_FPS
+	systemctl stop pinecam-night
+	result=$("$daemon" test)
+	status=$?
+	echo "$result"
+	new=$(echo "$result" | sed -n 's/^RESULT //p')
+	for setting in $new; do
+		change "${setting%%=*}" "${setting#*=}"
+	done
+	[ -n "$new" ] && echo "Saved."
+	systemctl start pinecam-night
+	exit $status
+	;;
+*)
+	change MODE "$1"
+	systemctl restart pinecam-night
+	sleep 2
+	journalctl -u pinecam-night -b -n 1 -o cat --no-pager
+	;;
+esac

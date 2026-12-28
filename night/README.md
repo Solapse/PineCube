@@ -1,0 +1,34 @@
+# Night vision
+
+Switches the PineCube between day and night by itself, beside the live stream in `../stream`.
+At night the infrared LEDs go on, the infrared filter moves out of the way and the picture turns
+black and white.
+
+    bash install.sh           install, as root on the board
+    pinecam-night test        in a dark room, once: finds out how the LEDs and filter are wired
+    pinecam-night status      what it is doing, and how much light it sees
+    pinecam-night night       always night (or: day, auto)
+    bash install.sh remove    remove it
+
+The board has no light sensor, so the camera's own exposure, gain and brightness stand in for one.
+At night the camera mostly sees its own LEDs. Before it returns to day, the LEDs therefore go off for
+four seconds to see how much light there is without them. That can happen every 15 minutes when
+something bright is close to the camera, and shows as a short dark moment in the video.
+
+The LEDs are weak, so at night the camera also gets more time and gain: 5 frames a second instead of
+15 or 20, and up to 64 times gain instead of 15.5. `NIGHT_FPS` in `/etc/default/pinecam-night` trades
+brightness against motion blur.
+
+## Wiring
+
+| Part | Connection |
+|---|---|
+| Infrared LEDs | PB10 and PB12, in Linux `pine64:ir:led1` and `pine64:ir:led2` |
+| Infrared filter | PB13 (GPIO 45), through a motor driver |
+
+Descriptions differ on which level switches the LEDs on, and it depends on the kernel. `pinecam-night
+test` measures it: in the dark, only LEDs that are on and an open filter together give a bright picture.
+
+## Build
+
+`make` builds `pinecam-night.tar.gz`. `make check` runs the switching logic through simulated days.
