@@ -4,7 +4,7 @@ Description=Talking through the PineCube's speaker
 After=network.target
 
 [Service]
-Environment=VOLUME=6 WIRING=0 TALK_PORT=8570 TALK_OPTIONS=-d
+Environment=VOLUME=6 WIRING=1 TALK_PORT=8570 TALK_OPTIONS=-d
 # The password is the stream's.
 EnvironmentFile=-/etc/default/pinecam
 EnvironmentFile=/etc/default/pinecam-talk

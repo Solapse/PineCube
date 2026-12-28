@@ -8,6 +8,7 @@ usage() {
 	echo "usage: pinecam-talk status        what it is doing"
 	echo "       pinecam-talk test          finds out how the speaker is wired, and how good it is"
 	echo "       pinecam-talk chime         plays two notes"
+	echo "       pinecam-talk speech        speaks a sentence, after 20 seconds to walk to the camera"
 	echo "       pinecam-talk volume 1-10   sets the volume"
 	echo "       pinecam-talk wiring 0|1    sets the wiring yourself"
 	echo "       pinecam-talk go2rtc        settings for go2rtc or Frigate, with the password"
@@ -48,6 +49,7 @@ load
 case $1 in
 status)
 	echo "service: $(systemctl is-active pinecam-talk), port $TALK_PORT, volume $VOLUME of 10, wiring $WIRING"
+	cat /run/pinecam-talk/level 2>/dev/null
 	journalctl -u pinecam-talk -b -n 8 -o cat --no-pager
 	;;
 test)
@@ -71,6 +73,14 @@ test)
 		echo "The speaker did not play. The line above says why."
 	fi
 	rm -f "$out"
+	;;
+speech)
+	echo "Speaking three times, in ${2:-20} seconds..."
+	sleep "${2:-20}"
+	for _ in 1 2 3; do
+		alone "$program" -f /usr/local/lib/pinecam-talk/speech.al -v "$VOLUME" -w "$WIRING" || break
+		sleep 2
+	done
 	;;
 chime)
 	alone "$program" -t -v "$VOLUME" -w "$WIRING"

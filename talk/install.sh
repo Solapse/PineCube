@@ -32,6 +32,7 @@ if ! grep -qs "^CAM264_AUTH=." /etc/default/pinecam; then
 fi
 systemctl stop pinecam-talk 2>/dev/null || true
 install -D -m 755 pinecam-talkd /usr/local/lib/pinecam-talk/pinecam-talkd
+install -m 644 speech.al /usr/local/lib/pinecam-talk/
 install -m 755 pinecam-talk /usr/local/bin/
 install -m 644 pinecam-talk.service /etc/systemd/system/
 if [ ! -e /etc/default/pinecam-talk ]; then
@@ -41,7 +42,7 @@ if [ ! -e /etc/default/pinecam-talk ]; then
 # 1 to 10, in steps of 3 dB
 VOLUME=6
 # How the speaker is wired, 0 or 1. "pinecam-talk test" finds it out.
-WIRING=0
+WIRING=1
 TALK_PORT=8570
 # -d turns the microphone down while somebody talks, so that they don't hear
 # themselves and nothing howls. Leave it empty to hear both sides at once.
@@ -59,4 +60,4 @@ if ! systemctl is-active -q pinecam-talk; then
 	exit 1
 fi
 pinecam-talk status
-echo "Installed. Now run: pinecam-talk test"
+echo "Installed. To test it: pinecam-talk test, or pinecam-talk speech"

@@ -23,6 +23,12 @@ void voice_packet(int talker, int type, const uint8_t *data, size_t len, double 
 /* Fills in n samples, with silence where there is no voice. Returns whether there was any. */
 int voice_take(int16_t *out, size_t n, double seconds);
 
+/*
+ * How loud the loudest 20 ms were since the last call, in dB below the loudest
+ * possible. -100 if nothing came. *voice is set if some of it was played.
+ */
+double voice_level(int *voice);
+
 /* Samples that are waiting */
 size_t voice_waiting(void);
 

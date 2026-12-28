@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
+#include <math.h>
 #include "voice.h"
 
 #define MS (VOICE_RATE / 1000)
@@ -10,6 +11,8 @@
 #define LOUD 180		/* mean square root that counts as a voice: -45 dB */
 #define PACKET_MAX 2048		/* go2rtc sends 1024 */
 #define PART (20 * MS)
+#define TARGET 5000		/* raise a voice to about this mean square root: -16 dB */
+#define GAIN_MAX 8.0
 
 static int16_t queue[QUEUE];
 static size_t head, count;
@@ -17,12 +20,16 @@ static int playing;
 static size_t packet;		/* length of the last one */
 static double queued_since;
 
+static double level_max;
+static int level_voice;
+
 static int owner = -1;
 static double owner_heard;
 
 static struct talker {
 	double last, heard;	/* when the last packet came, and the last voice */
 	int active;
+	double gain;
 	int32_t average;	/* times 4096 */
 } talkers[VOICE_TALKERS];
 
@@ -57,6 +64,34 @@ static void push(int16_t s)
 	queue[(head + count++) % QUEUE] = s;
 }
 
+/*
+ * Raises a quiet voice. The gain falls at once when it gets loud, and rises
+ * slowly. Peaks are rounded off instead of cut.
+ */
+static void push_louder(struct talker *t, const int16_t *s, size_t n)
+{
+	double sum = 0, rms, want, from = t->gain > 0 ? t->gain : 2;
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		sum += (double)s[i] * s[i];
+	rms = sqrt(sum / n);
+	want = rms > 0 ? TARGET / rms : GAIN_MAX;
+	want = want > GAIN_MAX ? GAIN_MAX : want < 1 ? 1 : want;
+	/* A pause between words is no reason to turn up. */
+	if (rms < LOUD)
+		want = from;
+	t->gain = want < from ? want : from + (want - from) * 0.05;
+	for (i = 0; i < n; i++) {
+		double v = s[i] * (from + (t->gain - from) * i / n) / 32768;
+		double a = fabs(v);
+
+		if (a > 0.7)
+			v = copysign(0.7 + 0.3 * tanh((a - 0.7) / 0.3), v);
+		push(v * 32767);
+	}
+}
+
 void voice_packet(int talker, int type, const uint8_t *data, size_t len, double seconds)
 {
 	struct talker *t;
@@ -86,6 +121,8 @@ void voice_packet(int talker, int type, const uint8_t *data, size_t len, double 
 			sum = n = 0;
 		}
 	}
+	if (sqrt(loudest) > level_max)
+		level_max = sqrt(loudest);
 	if (loudest >= LOUD * LOUD) {
 		t->heard = seconds;
 		t->active = 1;
@@ -101,8 +138,9 @@ void voice_packet(int talker, int type, const uint8_t *data, size_t len, double 
 	packet = len;
 	if (!count)
 		queued_since = seconds;
-	for (i = 0; i < len; i++)
-		push(s[i]);
+	level_voice = 1;
+	for (i = 0; i < len; i += PART)
+		push_louder(t, s + i, len - i < PART ? len - i : PART);
 }
 
 int voice_take(int16_t *out, size_t n, double seconds)
@@ -125,6 +163,16 @@ int voice_take(int16_t *out, size_t n, double seconds)
 	if (!count)
 		playing = 0;
 	return 1;
+}
+
+double voice_level(int *voice)
+{
+	double db = level_max > 0 ? 20 * log10(level_max / 32768) : -100;
+
+	*voice = level_voice;
+	level_max = 0;
+	level_voice = 0;
+	return db < -100 ? -100 : db;
 }
 
 size_t voice_waiting(void)

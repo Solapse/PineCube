@@ -5,11 +5,12 @@ PineCube's speaker. The stream's program isn't changed or restarted.
 
     bash install.sh           install, as root on the board
     pinecam-talk test         finds out how the speaker is wired, and measures it
+    pinecam-talk speech       speaks a sentence from the board itself, after 20 seconds
     pinecam-talk volume 8     1 to 10, in steps of 3 dB
     pinecam-talk status       what it is doing
     bash install.sh remove    remove it
 
-**Not tested on a real PineCube yet.** See "What is tested" below.
+**Voices from the network haven't been heard on a real PineCube yet.** See "What is tested" below.
 
 ## How to talk
 
@@ -34,6 +35,7 @@ go2rtc can also play a file on the speaker, for announcements.
 
 - Only sound above about -45 dB is played, so the speaker is silent between sentences. The amplifier is on only
   while somebody is connected with a microphone.
+- Quiet voices are raised by up to 18 dB. `pinecam-talk status` shows how loud the sound was when it arrived.
 - Up to 4 can be connected. One is heard at a time: the first to speak, until a second of quiet.
 - While somebody talks, the PineCube's microphone is turned down, and about 0.4 s after that up again. Otherwise they
   would hear themselves, and it could howl. It makes talking one way at a time, as with a walkie-talkie.
@@ -47,8 +49,10 @@ The kernel's own driver does everything: the chip's line output goes to an AW815
 that on through pin PG6. It waits 0.7 s after that, so the service switches the speaker on when somebody connects, not at the
 first word.
 
-It isn't known how the amplifier's two inputs are connected to the left and right output. `pinecam-talk test` tries both
-ways, listens through the live stream, and saves the louder one. `src/measure.c` explains it.
+The amplifier plays the difference between the left and right output, so the same sound on both gives silence. The
+line output has to be set to "Mono Differential" (`WIRING=1`). `pinecam-talk test` found that on a real board: the
+microphone heard -61 dB that way, and nothing with "Stereo". It also measured the small speaker, which has almost
+nothing at 300 Hz and is 12 dB down at 800 Hz.
 
 The microphone and the speaker share a clock, so both run at 8000 samples a second. The playback buffer is the
 one that the driver sets aside at boot, so it takes no video memory from the stream.
@@ -61,7 +65,7 @@ one that the driver sets aside at boot, so it takes no video memory from the str
 - **In the emulator, with the board's own Armbian system:** it installs, starts and removes cleanly, and uses less than
   1.5 MB of memory. When somebody connects, the kernel switches on the whole path to the speaker and PG6, and off again
   5 seconds afterwards. When nothing plays, because the emulator has no sound chip, it gives up without crashing.
-- **Not tested:** everything that needs the real chip. That's the wiring, how it sounds and how loud, whether switching
+- **Not tested:** everything that needs the real chip. That's how it sounds and how loud, whether switching
   the microphone's amplifier clicks, and whether the stream keeps its frame rate meanwhile.
 
 ## Build and test

@@ -17,6 +17,7 @@
  * -d turns the microphone down while somebody talks, against echo and howling.
  *
  *   pinecam-talkd -t [options]      plays a short chime
+ *   pinecam-talkd -f file [options] plays a file of A-law samples
  *   pinecam-talkd -m [options]      measures the speaker, see measure.c
  *   pinecam-talkd -R                puts the microphone back after a crash
  */
@@ -338,6 +339,68 @@ static void accept_client(int listen_fd)
 	clients[i].alive = now();
 }
 
+/* Keeps the loudness of the last 10 seconds where "pinecam-talk status" finds it. */
+static void write_level(double t)
+{
+	static double level[10], next;
+	static int voice[10], pos;
+	const char *dir = getenv("RUNTIME_DIRECTORY");
+	double loudest = -100;
+	char path[200];
+	int i, heard = 0;
+	FILE *f;
+
+	if (!dir || t < next)
+		return;
+	next = t + 1;
+	level[pos] = voice_level(&voice[pos]);
+	pos = (pos + 1) % 10;
+	for (i = 0; i < 10; i++) {
+		if (level[i] && level[i] > loudest)
+			loudest = level[i];
+		heard |= voice[i];
+	}
+	snprintf(path, sizeof(path), "%s/level", dir);
+	f = fopen(path, "w");
+	if (!f)
+		return;
+	if (loudest <= -100)
+		fprintf(f, "last 10 seconds: only silence arrived\n");
+	else
+		fprintf(f, "last 10 seconds: loudest sound %.0f dB, %s\n", loudest,
+			heard ? "played on the speaker" : "too quiet to play");
+	fclose(f);
+}
+
+static void forget_level(void)
+{
+	const char *dir = getenv("RUNTIME_DIRECTORY");
+	char path[200];
+
+	if (!dir)
+		return;
+	snprintf(path, sizeof(path), "%s/level", dir);
+	unlink(path);
+}
+
+static int play_file(const char *name)
+{
+	FILE *f = fopen(name, "rb");
+	int c;
+
+	if (!f) {
+		perror(name);
+		return 1;
+	}
+	if (speaker_open(card, VOICE_RATE, volume, wiring))
+		return 1;
+	while ((c = getc(f)) != EOF)
+		if (speaker_play_sample(voice_alaw(c)))
+			return 1;
+	fclose(f);
+	return speaker_play_end();
+}
+
 static int serve(unsigned int port)
 {
 	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
@@ -383,6 +446,9 @@ static int serve(unsigned int port)
 				talkers += clients[i].playing;
 		}
 
+		if (talkers)
+			write_level(t);
+
 		/* The speaker is on while somebody could talk, so that the first word isn't lost. */
 		if (talkers && !is_open && t >= retry) {
 			if (speaker_open(card, VOICE_RATE, volume, wiring)) {
@@ -413,6 +479,7 @@ static int serve(unsigned int port)
 		if (!talkers && is_open && now() - last_voice > UNDUCK) {
 			speaker_close();
 			voice_reset();
+			forget_level();
 			is_open = 0;
 			printf("speaker off\n");
 		}
@@ -447,15 +514,16 @@ static int chime(void)
 int main(int argc, char **argv)
 {
 	struct sigaction sa = { .sa_handler = on_signal };
-	const char *auth = getenv("CAM264_AUTH");
+	const char *auth = getenv("CAM264_AUTH"), *file = NULL;
 	int opt, mode = 0;
 
-	while ((opt = getopt(argc, argv, "c:v:w:dtmR")) != -1)
+	while ((opt = getopt(argc, argv, "c:v:w:df:tmR")) != -1)
 		switch (opt) {
 		case 'c': card = atoi(optarg); break;
 		case 'v': volume = atoi(optarg); break;
 		case 'w': wiring = atoi(optarg) ? SPEAKER_DIFFERENTIAL : SPEAKER_STEREO; break;
 		case 'd': duck = 1; break;
+		case 'f': file = optarg; mode = opt; break;
 		case 't': case 'm': case 'R': mode = opt; break;
 		default: return 2;
 		}
@@ -472,6 +540,8 @@ int main(int argc, char **argv)
 		return 0;
 	if (mode == 't')
 		return chime();
+	if (mode == 'f')
+		return play_file(file);
 	if (mode == 'm')
 		return measure(card, volume, auth);
 	if (auth && *auth) {

@@ -5,7 +5,7 @@ CROSS_COMPILE ?= arm-linux-gnueabihf-
 CFLAGS ?= -O2 -Wall -Wextra
 SRC = $(addprefix src/,main.c voice.c speaker.c measure.c)
 HEADERS = $(wildcard src/*.h)
-FILES = pinecam-talkd pinecam-talk pinecam-talk.service install.sh README.md src
+FILES = pinecam-talkd pinecam-talk pinecam-talk.service install.sh speech.al README.md src
 
 all: pinecam-talk.tar.gz
 
@@ -17,7 +17,7 @@ fake-talkd: $(SRC) $(HEADERS) test/fake-speaker.c
 	$(CC) $(CFLAGS) -g -fsanitize=address,undefined -o $@ $(filter-out src/speaker.c,$(SRC)) test/fake-speaker.c -lm
 
 check: fake-talkd $(wildcard test/*.c src/*)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined -o check-voice test/check-voice.c src/voice.c
+	$(CC) $(CFLAGS) -fsanitize=address,undefined -o check-voice test/check-voice.c src/voice.c -lm
 	./check-voice
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -Wl,--wrap=open,--wrap=ioctl -o check-mixer test/check-mixer.c src/speaker.c
 	./check-mixer
