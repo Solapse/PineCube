@@ -3,7 +3,7 @@
 # compiler: apt install gcc-arm-linux-gnueabihf
 CROSS_COMPILE ?= arm-linux-gnueabihf-
 CFLAGS ?= -O2 -Wall -Wextra
-FILES = pinecam-nightd pinecam-night pinecam-night.service install.sh README.md src
+FILES = pinecam-nightd pinecam-night pinecam-night.service install.sh restart-camera.sh README.md src
 
 all: pinecam-night.tar.gz
 

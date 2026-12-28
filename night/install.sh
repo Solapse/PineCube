@@ -28,6 +28,7 @@ fi
 set -e
 systemctl stop pinecam-night 2>/dev/null || true
 install -D -m 755 pinecam-nightd /usr/local/lib/pinecam-night/pinecam-nightd
+install -m 755 restart-camera.sh /usr/local/lib/pinecam-night/
 install -m 755 pinecam-night /usr/local/bin/
 install -m 644 pinecam-night.service /etc/systemd/system/
 if [ ! -e /etc/default/pinecam-night ]; then
@@ -52,6 +53,11 @@ NIGHT_FPS=5
 EOF
 fi
 systemctl daemon-reload
+# A camera that hung keeps the stream from starting
+if [ -e /etc/systemd/system/pinecam.service ] && ! systemctl is-active -q pinecam; then
+	echo "The stream isn't running, restarting the camera..."
+	/usr/local/lib/pinecam-night/restart-camera.sh || echo "It did not start. Restart the board, then check: pinecam-night status"
+fi
 systemctl enable pinecam-night
 systemctl start pinecam-night
 set +e

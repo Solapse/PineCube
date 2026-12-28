@@ -23,6 +23,10 @@ The OV5640's automatic exposure drops the higher bits of exposures from 2048 lin
 turn into 472. When it reaches that limit and the picture is still dark, the program sets the longest
 exposure itself, and hands back to the automatic exposure when something bright turns up.
 
+The camera's I2C bus hung once while this program read it several times a second. It now makes about one
+short transfer a second. If the bus hangs again, `restart-camera.sh` reloads the camera's driver and
+restarts the stream. That part has not been tried on a real hang yet.
+
 ## Wiring
 
 | Part | Connection |
