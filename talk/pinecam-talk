@@ -1,0 +1,108 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Talking through the PineCube's speaker: test it, and change its settings.
+settings=/etc/default/pinecam-talk
+program=/usr/local/lib/pinecam-talk/pinecam-talkd
+
+usage() {
+	echo "usage: pinecam-talk status        what it is doing"
+	echo "       pinecam-talk test          finds out how the speaker is wired, and how good it is"
+	echo "       pinecam-talk chime         plays two notes"
+	echo "       pinecam-talk volume 1-10   sets the volume"
+	echo "       pinecam-talk wiring 0|1    sets the wiring yourself"
+	echo "       pinecam-talk go2rtc        settings for go2rtc or Frigate, with the password"
+	exit 2
+}
+
+if [ "$(id -u)" -ne 0 ] || [ ! -e "$settings" ]; then
+	echo "Please run this as root, after installing pinecam-talk"
+	exit 1
+fi
+
+load() {
+	[ -e /etc/default/pinecam ] && . /etc/default/pinecam
+	STREAM_PORT=$PORT
+	. "$settings"
+}
+
+save() {
+	sed -i "s/^$1=.*/$1=$2/" "$settings"
+	load
+}
+
+# The speaker takes one program at a time, so the service has to wait.
+alone() {
+	# Finish even if the connection breaks: afterwards the microphone goes back up.
+	trap '' HUP INT PIPE
+	was=$(systemctl is-active pinecam-talk)
+	systemctl stop pinecam-talk
+	mkdir -p /run/pinecam-talk-test
+	CAM264_AUTH=$CAM264_AUTH PORT=$STREAM_PORT RUNTIME_DIRECTORY=/run/pinecam-talk-test "$@"
+	result=$?
+	rm -rf /run/pinecam-talk-test
+	[ "$was" = active ] && systemctl start pinecam-talk
+	return $result
+}
+
+load
+case $1 in
+status)
+	echo "service: $(systemctl is-active pinecam-talk), port $TALK_PORT, volume $VOLUME of 10, wiring $WIRING"
+	journalctl -u pinecam-talk -b -n 8 -o cat --no-pager
+	;;
+test)
+	echo "You should hear two beeps, a second apart. If both are heard, a row of tones follows."
+	out=$(mktemp)
+	alone "$program" -m -v "$VOLUME" 2>&1 | tee "$out"
+	found=$(sed -n 's/^RESULT WIRING=//p' "$out")
+	if [ -n "$found" ]; then
+		save WIRING "$found"
+		systemctl try-restart pinecam-talk
+		echo "The speaker works. Saved wiring $found. Now two notes:"
+		sleep 1
+		alone "$program" -t -v "$VOLUME" -w "$WIRING"
+	elif grep -q SILENT "$out"; then
+		echo "The microphone heard neither beep. If you did, run: pinecam-talk wiring 0"
+		echo "(or 1, if the second was louder). If not, check that the speaker is plugged in."
+	elif grep -q UNKNOWN "$out"; then
+		echo "If the first beep was louder, run: pinecam-talk wiring 0"
+		echo "If the second was louder, run: pinecam-talk wiring 1"
+	else
+		echo "The speaker did not play. The line above says why."
+	fi
+	rm -f "$out"
+	;;
+chime)
+	alone "$program" -t -v "$VOLUME" -w "$WIRING"
+	;;
+volume)
+	[[ $2 =~ ^([1-9]|10)$ ]] || usage
+	save VOLUME "$2"
+	systemctl try-restart pinecam-talk
+	alone "$program" -t -v "$VOLUME" -w "$WIRING"
+	;;
+wiring)
+	[[ $2 =~ ^[01]$ ]] || usage
+	save WIRING "$2"
+	systemctl try-restart pinecam-talk
+	alone "$program" -t -v "$VOLUME" -w "$WIRING"
+	;;
+go2rtc)
+	address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+	login=${CAM264_AUTH:+$CAM264_AUTH@}
+	cat <<EOF
+# The PineCube's picture and sound, and its speaker. Only this computer can open the page.
+streams:
+  pinecube:
+    - rtsp://$login${address:-$(hostname)}:$STREAM_PORT/
+    - rtsp://$login${address:-$(hostname)}:$TALK_PORT/
+api:
+  listen: "127.0.0.1:1984"
+rtsp:
+  listen: ""
+EOF
+	;;
+*)
+	usage
+	;;
+esac

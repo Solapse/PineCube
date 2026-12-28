@@ -10,3 +10,7 @@ stream/driver/
 decode/clips/
 decode/player/
 decode/player-build/
+talk/pinecam-talkd
+talk/fake-talkd
+talk/check-voice
+talk/check-mixer

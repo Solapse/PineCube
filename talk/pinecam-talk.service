@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0
+[Unit]
+Description=Talking through the PineCube's speaker
+After=network.target
+
+[Service]
+Environment=VOLUME=6 WIRING=0 TALK_PORT=8570 TALK_OPTIONS=-d
+# The password is the stream's.
+EnvironmentFile=-/etc/default/pinecam
+EnvironmentFile=/etc/default/pinecam-talk
+ExecStart=/usr/local/lib/pinecam-talk/pinecam-talkd -v ${VOLUME} -w ${WIRING} $TALK_OPTIONS ${TALK_PORT}
+ExecStopPost=/usr/local/lib/pinecam-talk/pinecam-talkd -R
+RuntimeDirectory=pinecam-talk
+DynamicUser=yes
+SupplementaryGroups=audio
+NoNewPrivileges=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+Restart=always
+RestartSec=10
+# If memory runs out, this goes before the stream does.
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=multi-user.target
