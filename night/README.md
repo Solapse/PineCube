@@ -19,6 +19,10 @@ The LEDs are weak, so at night the camera also gets more time and gain: 5 frames
 15 or 20, and up to 64 times gain instead of 15.5. `NIGHT_FPS` in `/etc/default/pinecam-night` trades
 brightness against motion blur.
 
+The OV5640's automatic exposure drops the higher bits of exposures from 2048 lines on, so 2520 lines
+turn into 472. When it reaches that limit and the picture is still dark, the program sets the longest
+exposure itself, and hands back to the automatic exposure when something bright turns up.
+
 ## Wiring
 
 | Part | Connection |
@@ -26,7 +30,9 @@ brightness against motion blur.
 | Infrared LEDs | PB10 and PB12, in Linux `pine64:ir:led1` and `pine64:ir:led2` |
 | Infrared filter | PB13 (GPIO 45), through a motor driver |
 
-Descriptions differ on which level switches the LEDs on, and it depends on the kernel. `pinecam-night
+On the board this was made with, under Linux 6.18, the LEDs are on at `brightness` 0, and GPIO 45 is
+low when the filter blocks infrared. In the dark the picture's brightness was 47 of 255 with the LEDs
+on and the filter open, and 6 any other way. Descriptions elsewhere differ. `pinecam-night
 test` measures it: in the dark, only LEDs that are on and an open filter together give a bright picture.
 
 ## Build

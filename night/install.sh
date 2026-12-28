@@ -41,7 +41,7 @@ MODE=auto
 NIGHT_BELOW=55
 # How the board is wired. "pinecam-night test" finds these out in a dark room.
 LED_ON=0
-FILTER_DAY=1
+FILTER_DAY=0
 EOF
 fi
 # Settings of the first version have no frame rate

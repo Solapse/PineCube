@@ -37,15 +37,17 @@
 #define NIGHT_GAIN 0x3ff	/* 64 times, all there is */
 
 /*
- * The automatic exposure on a real board fell back to a single band of 272 lines when
- * its limits were 4476 lines and 16 bands, so one of them has fewer bits than its
- * register. These stay below 12 and 4 bits.
+ * The camera's automatic exposure loses the higher bits of exposures from 2048 lines
+ * on: 26 bands of 168 lines gave 272 lines instead of 4368, and 15 gave 472 instead of
+ * 2520. So it only goes up to this. Longer exposures work when they are set by hand.
  */
-#define MAX_EXPOSURE 4090
-#define MAX_BANDS 15
+#define MAX_EXPOSURE 2040
+#define MAX_BANDS 63
+#define FIXED_BELOW 30		/* expose longer when the picture is darker than this */
+#define FIXED_ABOVE 100		/* and stop when it is brighter than this */
 
 static double night_fps = 5;
-static int led_on = 0, filter_day = 1, gpio = -1;
+static int led_on = 0, filter_day = 0, gpio = -1;
 static volatile sig_atomic_t stopped;
 
 static void on_signal(int sig)
@@ -205,12 +207,15 @@ static void fixed_exposure(int on)
 		return;
 	total = camera_read(fd, 0x380e, 2);
 	if (total > 4) {
-		camera_write(fd, 0x3503, on ? 3 : 0, 1);
-		if (on) {
-			camera_write(fd, 0x3500, (total - 4) >> 12, 1);
-			camera_write(fd, 0x3501, (total - 4) << 4 & 0xffff, 2);
-			camera_write(fd, 0x350a, NIGHT_GAIN, 2);
-		}
+		/* The automatic exposure continues from the last values */
+		long lines = on || total - 4 < MAX_EXPOSURE ? total - 4 : MAX_EXPOSURE;
+
+		camera_write(fd, 0x3503, 3, 1);
+		camera_write(fd, 0x3500, lines >> 12, 1);
+		camera_write(fd, 0x3501, lines << 4 & 0xffff, 2);
+		camera_write(fd, 0x350a, NIGHT_GAIN, 2);
+		if (!on)
+			camera_write(fd, 0x3503, 0, 1);
 	}
 	close(fd);
 }
@@ -266,6 +271,37 @@ out:
 	close(fd);
 }
 
+static int is_fixed(void)
+{
+	int fd = open(BUS, O_RDWR);
+	long control = fd < 0 ? -1 : camera_read(fd, 0x3503, 1);
+
+	if (fd >= 0)
+		close(fd);
+	return control > 0 && (control & 3) == 3;
+}
+
+/*
+ * Call this every second at night. When the automatic exposure is at its limit and the
+ * picture is still dark, take the whole frame's time. That can't follow the light, so
+ * go back as soon as something bright turns up.
+ */
+static void night_exposure(void)
+{
+	struct reading r;
+
+	boost(1);
+	if (measure(&r) < 0)
+		return;
+	if (is_fixed()) {
+		if (r.average > FIXED_ABOVE)
+			fixed_exposure(0);
+	} else if (r.average < FIXED_BELOW && r.gain >= NIGHT_GAIN * 9 / 10 &&
+		   r.total - 4 > MAX_EXPOSURE && r.lines >= MAX_EXPOSURE * 8 / 10) {
+		fixed_exposure(1);
+	}
+}
+
 static void write_led(const char *name, int value)
 {
 	char path[80];
@@ -315,6 +351,8 @@ static void colour(int on)
 static void picture(int day)
 {
 	colour(day);
+	if (day && is_fixed())
+		fixed_exposure(0);
 	boost(!day);
 }
 
@@ -373,9 +411,9 @@ static int test(void)
 {
 	double seen[2][2];
 	struct reading r;
-	int led, position, l = 0, p = 0;
+	int led, position, l = 0, p = 0, i;
 
-	printf("Measuring, about a minute. The filter should click.\n");
+	printf("Measuring, about 75 seconds. The filter should click.\n");
 	picture(0);
 	fixed_exposure(1);
 	for (position = 0; position < 2 && !stopped; position++)
@@ -396,16 +434,20 @@ static int test(void)
 				p = position;
 			}
 		}
-	/* What the picture will be like: the brightest way, with automatic exposure */
+	/* What the picture will be like at night, the brightest way */
 	filter_raw(p);
 	leds_raw(l);
 	fixed_exposure(0);
-	pause_for(3 * NIGHT_SETTLE);
+	for (i = 0; i < 5 * NIGHT_SETTLE && !stopped; i++) {
+		pause_for(1);
+		night_exposure();
+	}
+	pause_for(NIGHT_SETTLE);
 	if (stopped)
 		return 1;
 	if (measure(&r) >= 0)
-		printf("Automatic: brightness %ld of 255, exposure %ld of %ld lines, gain %.1f\n",
-		       r.average, r.lines, r.total, r.gain / 16.0);
+		printf("Night picture: brightness %ld of 255, exposure %ld of %ld lines, gain %.1f, %s\n",
+		       r.average, r.lines, r.total, r.gain / 16.0, is_fixed() ? "fixed" : "automatic");
 	show_limits();
 	if (seen[l][p] < 1.5 * seen[!l][p] || seen[l][p] < 1.3 * seen[l][!p]) {
 		printf("UNCLEAR: too little difference. The room may be too light, or the LEDs or\n"
@@ -430,17 +472,19 @@ int main(int argc, char **argv)
 	struct night n = { .hw = &hw, .dark = 55 };
 	struct sigaction sa = { .sa_handler = on_signal };
 	const char *mode = argc == 2 ? argv[1] : "", *s;
-	int ret = 0;
+	int ret = 0, i;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	if (!strcmp(mode, "light")) {
-		double l = light();
+		struct reading r;
+		double l = measure(&r);
 
 		if (l < 0) {
 			fprintf(stderr, "The camera is off\n");
 			return 1;
 		}
-		printf("%.1f\n", l);
+		printf("%.1f, brightness %ld of 255, exposure %ld of %ld lines, gain %.1f, %s\n", l,
+		       r.average, r.lines, r.total, r.gain / 16.0, is_fixed() ? "fixed" : "automatic");
 		return 0;
 	}
 	if (strcmp(mode, "auto") && strcmp(mode, "day") && strcmp(mode, "night") && strcmp(mode, "test")) {
@@ -470,9 +514,11 @@ int main(int argc, char **argv)
 		night_set(&n, !strcmp(mode, "night"));
 		printf("%s, now %s\n", mode, n.is_night ? "night" : "day");
 		while (!stopped) {
-			pause_for(NIGHT_STEP);
-			if (n.is_night && !stopped)
-				boost(1);
+			for (i = 0; i < NIGHT_STEP && !stopped; i++) {
+				pause_for(1);
+				if (n.is_night && !stopped)
+					night_exposure();
+			}
 			if (!strcmp(mode, "auto") && !stopped)
 				night_step(&n);
 		}
