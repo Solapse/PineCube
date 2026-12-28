@@ -36,6 +36,14 @@
 #define DAY_GAIN 0x0f8		/* 15.5 times, the driver's limit */
 #define NIGHT_GAIN 0x3ff	/* 64 times, all there is */
 
+/*
+ * The automatic exposure on a real board fell back to a single band of 272 lines when
+ * its limits were 4476 lines and 16 bands, so one of them has fewer bits than its
+ * register. These stay below 12 and 4 bits.
+ */
+#define MAX_EXPOSURE 4090
+#define MAX_BANDS 15
+
 static double night_fps = 5;
 static int led_on = 0, filter_day = 1, gpio = -1;
 static volatile sig_atomic_t stopped;
@@ -179,6 +187,34 @@ static double light(void)
 	return measure(&r);
 }
 
+static unsigned int bands(long lines, long step)
+{
+	return lines / step > MAX_BANDS ? MAX_BANDS : lines / step;
+}
+
+/*
+ * Exposes every frame for as long and with as much gain as possible, so that pictures
+ * can be compared, or gives the camera back to its automatic exposure.
+ */
+static void fixed_exposure(int on)
+{
+	int fd = open(BUS, O_RDWR);
+	long total;
+
+	if (fd < 0)
+		return;
+	total = camera_read(fd, 0x380e, 2);
+	if (total > 4) {
+		camera_write(fd, 0x3503, on ? 3 : 0, 1);
+		if (on) {
+			camera_write(fd, 0x3500, (total - 4) >> 12, 1);
+			camera_write(fd, 0x3501, (total - 4) << 4 & 0xffff, 2);
+			camera_write(fd, 0x350a, NIGHT_GAIN, 2);
+		}
+	}
+	close(fd);
+}
+
 /*
  * At night: fewer frames, so that each can be exposed for longer, and more gain. The
  * automatic exposure stays on and uses only what it needs. The driver has no controls
@@ -187,7 +223,7 @@ static double light(void)
 static void boost(int on)
 {
 	int fd = open(BUS, O_RDWR);
-	long normal, lines, step50, step60, gain = on ? NIGHT_GAIN : DAY_GAIN;
+	long normal, lines, longest, step50, step60, gain = on ? NIGHT_GAIN : DAY_GAIN;
 	double fps = frame_rate();
 	long now, a, b;
 	int err = 0;
@@ -201,6 +237,7 @@ static void boost(int on)
 	lines = on && fps > night_fps ? normal * fps / night_fps : normal;
 	if (lines > 0xfff0)
 		lines = 0xfff0;
+	longest = lines - 4 < MAX_EXPOSURE ? lines - 4 : MAX_EXPOSURE;
 	if (now == lines && camera_read(fd, 0x3a18, 2) == gain)
 		goto out;
 	a = camera_read(fd, 0x3a08, 2);
@@ -210,13 +247,13 @@ static void boost(int on)
 	/* The frame must never be shorter than the longest exposure */
 	if (now < lines)
 		err |= camera_write(fd, 0x380e, lines, 2);
-	err |= camera_write(fd, 0x3a02, lines - 4, 2);
-	err |= camera_write(fd, 0x3a14, lines - 4, 2);
+	err |= camera_write(fd, 0x3a02, longest, 2);
+	err |= camera_write(fd, 0x3a14, longest, 2);
 	/* Exposure in whole flickers of the mains: the most of those in a frame */
 	if (step50)
-		err |= camera_write(fd, 0x3a0e, (lines - 4) / step50 > 63 ? 63 : (lines - 4) / step50, 1);
+		err |= camera_write(fd, 0x3a0e, bands(longest, step50), 1);
 	if (step60)
-		err |= camera_write(fd, 0x3a0d, (lines - 4) / step60 > 63 ? 63 : (lines - 4) / step60, 1);
+		err |= camera_write(fd, 0x3a0d, bands(longest, step60), 1);
 	err |= camera_write(fd, 0x3a18, gain, 2);
 	if (now > lines) {
 		/* Let the exposure get shorter first */
@@ -313,6 +350,21 @@ static int open_filter(const char *where)
 	return -1;
 }
 
+/* The camera's limits as it has them, to see why an exposure stops short */
+static void show_limits(void)
+{
+	int fd = open(BUS, O_RDWR);
+
+	if (fd < 0)
+		return;
+	printf("Limits: exposure %ld and %ld, bands %ld x %ld and %ld x %ld, gain %ld, control 0x%lx 0x%lx\n",
+	       camera_read(fd, 0x3a02, 2), camera_read(fd, 0x3a14, 2),
+	       camera_read(fd, 0x3a0d, 1), camera_read(fd, 0x3a0a, 2),
+	       camera_read(fd, 0x3a0e, 1), camera_read(fd, 0x3a08, 2),
+	       camera_read(fd, 0x3a18, 2), camera_read(fd, 0x3a00, 1), camera_read(fd, 0x3503, 1));
+	close(fd);
+}
+
 /*
  * In a dark room, only LEDs that are on and a filter that lets infrared through give a
  * bright picture. So the brightest of the four combinations shows how both are wired.
@@ -323,8 +375,9 @@ static int test(void)
 	struct reading r;
 	int led, position, l = 0, p = 0;
 
-	printf("Measuring, about 50 seconds. The filter should click.\n");
+	printf("Measuring, about a minute. The filter should click.\n");
 	picture(0);
+	fixed_exposure(1);
 	for (position = 0; position < 2 && !stopped; position++)
 		for (led = 0; led < 2 && !stopped; led++) {
 			filter_raw(position);
@@ -333,6 +386,7 @@ static int test(void)
 			seen[led][position] = measure(&r);
 			if (seen[led][position] < 0) {
 				fprintf(stderr, "PROBLEM: the camera is off. Is the stream running?\n");
+				fixed_exposure(0);
 				return 1;
 			}
 			printf("LED_ON=%d FILTER=%d light %.2f (brightness %ld of 255, exposure %ld of %ld lines, gain %.1f)\n",
@@ -342,8 +396,17 @@ static int test(void)
 				p = position;
 			}
 		}
+	/* What the picture will be like: the brightest way, with automatic exposure */
+	filter_raw(p);
+	leds_raw(l);
+	fixed_exposure(0);
+	pause_for(3 * NIGHT_SETTLE);
 	if (stopped)
 		return 1;
+	if (measure(&r) >= 0)
+		printf("Automatic: brightness %ld of 255, exposure %ld of %ld lines, gain %.1f\n",
+		       r.average, r.lines, r.total, r.gain / 16.0);
+	show_limits();
 	if (seen[l][p] < 1.5 * seen[!l][p] || seen[l][p] < 1.3 * seen[l][!p]) {
 		printf("UNCLEAR: too little difference. The room may be too light, or the LEDs or\n"
 		       "the filter don't work. Settings stay as they were.\n");
