@@ -46,6 +46,9 @@ out of the way and goes to black and white at 5 frames a second. It has run thro
 
 You can talk through the speaker from a PC's browser: [talk/](talk/README.md).
 
+There's a design for a 3D-printed case, with a shelf stand and a mount for under a porch roof: [case/](case/README.md).
+Nobody has printed it yet.
+
 ## Use it
 
 You need a Linux PC to build with, a microSD card and Ethernet.
@@ -95,6 +98,7 @@ new kernel or bootloader.
 | `talk/` | The service and the web page for talking through the speaker |
 | `night/` | The service that switches between day and night |
 | `decode/` | The test of the H.264 decoder, and a player that uses it |
+| `case/` | A 3D-printed case with two mounts: files to print, and the design |
 | `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
 | `boot-fix/` | The script that repairs an Armbian image |
 | `kernel-patches/` | The device tree change for mainline Linux, and an encoder driver change for Armbian 6.18 |
