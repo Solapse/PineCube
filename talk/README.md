@@ -10,7 +10,7 @@ PineCube's speaker. The stream's program isn't changed or restarted.
     pinecam-talk status       what it is doing
     bash install.sh remove    remove it
 
-**Voices from the network haven't been heard on a real PineCube yet.** See "What is tested" below.
+Works on a real PineCube: speech from a PC was understood at the camera. See "What is tested" below.
 
 ## How to talk
 
@@ -66,8 +66,10 @@ one that the driver sets aside at boot, so it takes no video memory from the str
 - **In the emulator, with the board's own Armbian system:** it installs, starts and removes cleanly, and uses less than
   1.5 MB of memory. When somebody connects, the kernel switches on the whole path to the speaker and PG6, and off again
   5 seconds afterwards. When nothing plays, because the emulator has no sound chip, it gives up without crashing.
-- **Not tested:** everything that needs the real chip. That's how it sounds and how loud, whether switching
-  the microphone's amplifier clicks, and whether the stream keeps its frame rate meanwhile.
+- **On a real PineCube:** it installs beside the stream, finds the wiring, speaks the test sentence, and plays a voice from
+  a PC's browser clearly enough to be understood, at volume 9.
+- **Not tested:** whether switching the microphone's amplifier clicks, whether the stream keeps its frame rate meanwhile,
+  and Frigate.
 
 ## Build and test
 

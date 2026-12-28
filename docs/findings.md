@@ -148,7 +148,8 @@ speech in them. With 42 dB of microphone boost, quiet moments are at about -47 d
 room at -30 dB. Much of the noise is below 80 Hz, so `stream/src/sound.c` filters that out. The first half second
 after switching on is a loud click.
 
-**Not checked:** the speaker. The faceboard schematic shows an AW8155 amplifier with two speaker connectors.
+**Speaker, checked on the board:** it works with the kernel's own driver, but only with "Line Out Source Playback Route" on
+"Mono Differential". With "Stereo", the same sound on both channels gives silence. `talk/` has the measurements.
 
 ## 1080p can run out of video memory at the start
 
