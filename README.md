@@ -40,6 +40,10 @@ The decoder works too, at about 180 frames a second for 720p and 90 for 1080p, a
 decoder to the last bit. [decode/](decode/README.md) has the test, the results and two limits: extreme test colours, and
 memory at 1080p.
 
+Night vision works with the board's own infrared LEDs: in the dark it switches them on, moves the infrared filter
+out of the way and goes to black and white at 5 frames a second. It has run through one night so far:
+[night/](night/README.md).
+
 You can talk through the speaker from a PC's browser: [talk/](talk/README.md).
 
 ## Use it
@@ -89,6 +93,7 @@ new kernel or bootloader.
 |---|---|
 | `stream/` | The encoder program (`cam264`), its small RTSP server, the device tree overlay and the installer |
 | `talk/` | The service and the web page for talking through the speaker |
+| `night/` | The service that switches between day and night |
 | `decode/` | The test of the H.264 decoder, and a player that uses it |
 | `modes/` | Tests to run on the board: every camera mode, and 1080p above 15 fps |
 | `boot-fix/` | The script that repairs an Armbian image |
