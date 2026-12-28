@@ -23,7 +23,9 @@ match the photo of the V1.2 board. None of their files are included.
 | indoor-back | 1 | |
 | shelf-foot, shelf-arm | 1 each | |
 | outdoor-back | | 1 |
-| cable-bung-half | | 2 |
+| cable-seal-half-2-leads | | 2, with a PoE splitter |
+| cable-seal-half-1-lead | | 2, with one network cable |
+| splitter-cover | | 1, with a PoE splitter |
 | screw-plate, eaves-arm | | 1 each |
 
 The screw-plate also fits the shelf-arm, for an indoor wall or ceiling.
@@ -43,7 +45,8 @@ infrared through, so print them in black, or paint them matt black. Don't use bl
 
 - The openings for the infrared lights reach 1.2 mm closer to the lens, so they no longer hide part of the lights.
 - There is a window for the sensor marked "DIR SENSOR". It is probably a light sensor.
-- `outdoor-back` has a loop for a safety cord.
+- `outdoor-back` has a loop for a safety cord. Its cable opening is now in the rear wall, 17 x 19 mm, with a new seal.
+- There is a cover for a PoE splitter.
 - `case-front` has a thin spot over the reset button.
 - `lens-ring`, `lens-trim-open` and `lens-cover-ring` are slimmer. Don't mix the older ones with the new front.
 
@@ -61,7 +64,8 @@ infrared through, so print them in black, or paint them matt black. Don't use bl
 - Outdoors, a thin steel safety cord, up to 4 mm thick
 - Optional lens cover: 1 clear glass or acrylic disc, 18 mm across and 1 to 1.5 mm thick
 - 4 round rubber feet, 10 mm: for the shelf foot
-- 1 small cable tie: around the groove of the cable bung
+- 1 small cable tie: around the groove of the cable seal
+- 4 x 4 mm countersunk stainless wood screws, 25 to 30 mm long: hold the splitter-cover
 
 ## Putting it together
 
@@ -72,8 +76,8 @@ infrared through, so print them in black, or paint them matt black. Don't use bl
    microphone, against the front, keeps the speaker's sound out of it.
 3. Slide the PineCube in from the back, with the buttons on the hinge side. Put in the two M2 screws.
 4. Focus the lens before you close the case.
-5. Outdoors: feed the network plug through the round hole, plug it in, put the two bung halves around the cable from the
-   inside, push them out through the hole and tie them.
+5. Outdoors: feed the plugs one at a time through the opening in the rear wall, and plug them in. Put the two seal halves
+   around the leads from the inside, push them out through the opening and tie them. Fill the gaps with a little silicone.
 6. Screw on the back. Put M4 nuts into the plate or foot before you fix it, then add the arm and the hinge bolt.
 
 The camera is one way up on the stand and the other way up when it hangs, so one of them shows the picture upside down. To turn
@@ -94,8 +98,9 @@ between them in the model.
 ## Outdoors
 
 - The case keeps drips off and drains downwards. It isn't waterproof, and is only meant for a place under a roof.
-- Power over the network cable must be **passive, 4 to 18 V**. A normal 48 V injector or switch port that is always on can
-  destroy the PineCube.
+- The PineCube's network socket only takes **passive power, 4 to 18 V**. A 48 V injector that is always on can destroy it.
+  With a normal PoE switch, use a splitter that gives 5 V on a micro-USB plug, and see below.
+- Let the leads hang in a loop that is lower than the opening in the rear wall, so that water drips off before the case.
 - The lens sits about 12 cm below the surface that the plate is screwed to.
 - Screw into solid timber, not plastic cladding.
 - Run the safety cord through the loop on `outdoor-back` to its own screw in the timber, not to the plate. It is there in case
@@ -103,10 +108,28 @@ between them in the model.
 - The two small screws for the PineCube's frame are on top when the case hangs. Seal their holes with a dab of silicone.
 - The camera hangs over people, and the mount's strength was not tested. Pull firmly on it before you rely on it.
 
+## The cover for a PoE splitter
+
+| The cover, seen from above, with the splitter as a plain block | The rear opening, with one half of the seal |
+|---|---|
+| ![The splitter cover](splitter-cover.png) | ![The outdoor back](outdoor-back.png) |
+
+It holds a splitter of 82.3 x 28.5 x 23.1 mm with a network socket at one end, and a network lead and a micro-USB lead at the
+other. The leads are 155 mm long, up to the plugs. Measure yours first, because the cover only has about 1 mm to spare.
+
+1. Put the splitter in the cover from above, with the two leads through the wide slot. Plug in the network cable. There is
+   room for the plug, and the cable leaves through the narrow slot or straight up into the roof.
+2. Screw the open side against the timber, behind the camera, with the wide slot towards it. That end of the cover should be
+   90 mm from the centre of the screw-plate.
+3. Tilt the camera at least 15 degrees down. In the model the leads then need about 125 mm of their 155 mm. Level, they need
+   about 147 mm, which leaves almost nothing for the drip loop. Check that they stay loose before you tighten the hinge.
+
+The splitter gets warm, so the cover has holes in the bottom and the sides. Keep them open. It isn't waterproof either.
+
 ## Change it
 
 `solidcraft/` has the design files, for SolidCraft. The green block in `pinecube-case.sc` is a simple stand-in for the
-PineCube, to check the fit. Other CAD programs can open the `.3mf` files, as meshes.
+PineCube, to check the fit, and `pinecube-mounts.sc` has one for the splitter. Other CAD programs can open the `.3mf` files, as meshes.
 
 ## Licence
 
