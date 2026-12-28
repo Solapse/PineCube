@@ -8,7 +8,7 @@ roof. The infrared lights have their own small windows, away from the lens.
 | ![The case on its round stand](indoor.png) | ![The case hanging from its mount](outdoor.png) |
 
 **Version 3 has not been printed yet.** The first front was printed, and its openings hid part of the infrared lights. Version 3
-moves them closer to the lens. The parts fit together in the model, but expect to adjust something. If you print it,
+moves them closer to the lens. The parts fit together in the model, which leaves out the ribbon cables, but expect to adjust something. If you print it,
 please open an issue and say how it went. The two pictures above still show the older front. Print `case-front`, `lens-ring` and `lens-trim-open` first, to check that your board fits.
 
 The case was drawn from scratch. The positions of the boards and connectors were measured in PINE64's own CAD files, and they
@@ -74,11 +74,15 @@ infrared through, so print them in black, or paint them matt black. Don't use bl
    the front, with a tiny dab of silicone if it's loose. Don't glue it, so that you can swap it later.
 2. Put the SD card in, and tape or glue the speaker inside its rim. A small ring of soft foam around the
    microphone, against the front, keeps the speaker's sound out of it.
-3. Slide the PineCube in from the back, with the buttons on the hinge side. Put in the two M2 screws.
+3. With the power off, slide the PineCube in from the back, with the buttons on the hinge side. Watch the flat ribbon cable
+   at the side with the SD card. It sticks out about as far as the case wall, so it can rub on the wall and come loose. Fold
+   it gently towards the boards first, without a sharp crease, and hold it there with a small piece of tape. Stop if anything
+   catches. Then put in the two M2 screws.
 4. Focus the lens before you close the case.
 5. Outdoors: feed the plugs one at a time through the opening in the rear wall, and plug them in. Put the two seal halves
    around the leads from the inside, push them out through the opening and tie them. Fill the gaps with a little silicone.
-6. Screw on the back. Put M4 nuts into the plate or foot before you fix it, then add the arm and the hinge bolt.
+6. Check that both ends of each ribbon cable are fully in and their latches closed, and switch the PineCube on to test it
+   before you close the case. With the ribbon loose it has power but doesn't start. Unplug it, then screw on the back. Put M4 nuts into the plate or foot before you fix it, then add the arm and the hinge bolt.
 
 The camera is one way up on the stand and the other way up when it hangs, so one of them shows the picture upside down. To turn
 it, set `OPTIONS=-R` in `/etc/default/pinecam` on the board, then run `systemctl restart pinecam`.
