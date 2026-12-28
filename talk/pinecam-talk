@@ -108,6 +108,8 @@ streams:
     - rtsp://$login${address:-$(hostname)}:$TALK_PORT/
 api:
   listen: "127.0.0.1:1984"
+  # The folder "page" of pinecam-talk, next to this file. Without it, go2rtc shows its own pages.
+  static_dir: page
 rtsp:
   listen: ""
 EOF

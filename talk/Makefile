@@ -5,7 +5,7 @@ CROSS_COMPILE ?= arm-linux-gnueabihf-
 CFLAGS ?= -O2 -Wall -Wextra
 SRC = $(addprefix src/,main.c voice.c speaker.c measure.c)
 HEADERS = $(wildcard src/*.h)
-FILES = pinecam-talkd pinecam-talk pinecam-talk.service install.sh speech.al README.md src
+FILES = pinecam-talkd pinecam-talk pinecam-talk.service install.sh speech.al README.md page src
 
 all: pinecam-talk.tar.gz
 
@@ -23,7 +23,7 @@ check: fake-talkd $(wildcard test/*.c src/*)
 	./check-mixer
 	python3 test/check-network.py
 
-pinecam-talk.tar.gz: $(FILES) $(wildcard src/*)
+pinecam-talk.tar.gz: $(FILES) $(wildcard src/* page/*)
 	tar czf $@ --owner=0 --group=0 --transform 's,^,pinecam-talk/,' $(FILES)
 
 clean:

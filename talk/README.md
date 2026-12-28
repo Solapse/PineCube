@@ -25,9 +25,10 @@ streams:
     - rtsp://pine:password@address:8570/
 ```
 
-`pinecam-talk go2rtc` prints a complete file with the right address and password. Then open
-`http://localhost:1984/webrtc.html?src=pinecube&media=video+audio+microphone`. Browsers only give the microphone to
-pages on `localhost` or with HTTPS.
+`pinecam-talk go2rtc` prints a complete `go2rtc.yaml` with the right address and password. Put the folder `page` next to
+it, start go2rtc there and open `http://localhost:1984/`. The page shows the picture, lets you choose a microphone, shows
+its level, and has a button to hold while you talk. Browsers only give the microphone to pages on `localhost` or with
+HTTPS.
 
 go2rtc can also play a file on the speaker, for announcements.
 

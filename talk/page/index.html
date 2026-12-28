@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-2.0 -->
+<!-- The PineCube's picture and sound, and a button to talk. Served by go2rtc (static_dir). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PineCube</title>
+<style>
+	:root { color-scheme: light dark; }
+	body { font: 16px system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 16px; }
+	video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; }
+	.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+	button, select { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #888; max-width: 100%; }
+	#talk { flex: 1 1 220px; min-height: 64px; font-weight: 600; background: #1d6b45; color: #fff; border: 0;
+		touch-action: none; user-select: none; }
+	#talk.on { background: #b3261e; }
+	#talk:disabled { background: #777; }
+	#meter { flex: 1 1 200px; height: 16px; border-radius: 8px; background: #8884; overflow: hidden; }
+	#bar { height: 100%; width: 0; background: #888; }
+	#bar.loud { background: #2e9e67; }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<div class="row">
+	<button id="talk" disabled>Hold to talk</button>
+	<button id="listen">Turn on the camera's sound</button>
+</div>
+<div class="row">
+	<label for="mic">Microphone</label>
+	<select id="mic"></select>
+	<div id="meter"><div id="bar"></div></div>
+</div>
+<p id="status" role="status">Starting...</p>
+<script>
+const $ = id => document.getElementById(id);
+const src = new URLSearchParams(location.search).get('src') || 'pinecube';
+const say = text => { $('status').textContent = text; };
+let pc, ws, mic, sender, analyser, audio, peak = 0, talking = false, ended = false;
+
+// Two pages that talk at once would garble each other, so a new one ends the others.
+const others = new BroadcastChannel('pinecube-talk');
+others.onmessage = () => {
+	ended = true;
+	stop();
+	say('Another PineCube page took over. Reload this one to use it again.');
+};
+others.postMessage('new');
+
+function stop() {
+	talk(false);
+	$('talk').disabled = true;
+	if (ws) ws.onclose = null, ws.close();
+	if (pc) pc.close();
+	if (mic) mic.stop();
+	mic = null;
+}
+
+async function openMic(id) {
+	// Echo cancelling would also remove music from this computer's speakers. The camera
+	// turns its own microphone down while somebody talks, so it isn't needed.
+	const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+		deviceId: id ? { exact: id } : undefined,
+		echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+	const old = mic;
+	mic = stream.getAudioTracks()[0];
+	// The meter always listens; only the copy that is sent is switched on and off.
+	audio = audio || new AudioContext();
+	analyser = audio.createAnalyser();
+	audio.createMediaStreamSource(new MediaStream([mic])).connect(analyser);
+	const copy = mic.clone();
+	copy.enabled = talking;
+	if (sender) {
+		sender.track.stop();
+		await sender.replaceTrack(copy);
+	}
+	if (old) old.stop();
+	const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+	$('mic').replaceChildren(...list.map(d => new Option(d.label || 'Microphone', d.deviceId)));
+	$('mic').value = mic.getSettings().deviceId;
+	return copy;
+}
+
+function connect(track) {
+	pc = new RTCPeerConnection();
+	sender = track ? pc.addTransceiver(track, { direction: 'sendonly' }).sender : null;
+	const tracks = ['video', 'audio'].map(kind => pc.addTransceiver(kind, { direction: 'recvonly' }).receiver.track);
+	$('video').srcObject = new MediaStream(tracks);
+	pc.onconnectionstatechange = () => {
+		if (pc.connectionState === 'connected') {
+			$('talk').disabled = !sender;
+			say(sender ? 'Connected. Hold the button, or the space bar, and speak.' : $('status').textContent);
+		} else if (pc.connectionState === 'failed') {
+			say('The connection failed. Reload the page.');
+		}
+	};
+	ws = new WebSocket(`ws${location.protocol === 'https:' ? 's' : ''}://${location.host}/api/ws?src=${encodeURIComponent(src)}`);
+	const send = (type, value) => ws.send(JSON.stringify({ type, value }));
+	ws.onopen = async () => {
+		pc.onicecandidate = e => e.candidate && send('webrtc/candidate', e.candidate.candidate);
+		await pc.setLocalDescription(await pc.createOffer());
+		send('webrtc/offer', pc.localDescription.sdp);
+	};
+	ws.onmessage = e => {
+		const m = JSON.parse(e.data);
+		if (m.type === 'webrtc/candidate') pc.addIceCandidate({ candidate: m.value, sdpMid: '0' });
+		else if (m.type === 'webrtc/answer') pc.setRemoteDescription({ type: 'answer', sdp: m.value });
+		else if (m.type === 'error') say('go2rtc says: ' + m.value);
+	};
+	ws.onclose = () => { $('talk').disabled = true; say('go2rtc has stopped. Start it, then reload this page.'); };
+}
+
+function talk(on) {
+	if (on && $('talk').disabled) return;
+	if (on && !talking) peak = 0;
+	if (!on && talking)
+		say(peak < 0.008 ? 'Your microphone heard nothing. Choose another one below, or check that it is not muted.' :
+			'Sent. Hold the button to speak again.');
+	else if (on)
+		say('Talking...');
+	talking = on;
+	if (audio) audio.resume();
+	if (sender && sender.track) sender.track.enabled = on;
+	$('talk').classList.toggle('on', on);
+	$('talk').textContent = on ? 'Talking' : 'Hold to talk';
+}
+
+$('talk').onpointerdown = e => { $('talk').setPointerCapture(e.pointerId); talk(true); };
+$('talk').onpointerup = $('talk').onpointercancel = () => talk(false);
+$('talk').oncontextmenu = e => e.preventDefault();
+addEventListener('keydown', e => {
+	if (e.code !== 'Space' || e.target.id === 'mic' || e.target.id === 'listen') return;
+	e.preventDefault();
+	if (!e.repeat) talk(true);
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && talking) talk(false); });
+addEventListener('blur', () => { if (talking) talk(false); });
+$('mic').onchange = () => openMic($('mic').value).catch(e => say('That microphone did not open: ' + e.message));
+$('listen').onclick = () => {
+	$('video').muted = !$('video').muted;
+	$('listen').textContent = $('video').muted ? "Turn on the camera's sound" : "Turn off the camera's sound";
+};
+addEventListener('pointerdown', () => audio && audio.resume());
+
+setInterval(() => {
+	if (!analyser || ended) return;
+	const s = new Float32Array(analyser.fftSize);
+	analyser.getFloatTimeDomainData(s);
+	const rms = Math.sqrt(s.reduce((a, x) => a + x * x, 0) / s.length);
+	if (talking) peak = Math.max(peak, rms);
+	$('bar').style.width = Math.max(0, Math.min(100, (20 * Math.log10(rms + 1e-6) + 60) * 1.8)) + '%';
+	$('bar').classList.toggle('loud', rms > 0.008);
+}, 50);
+
+openMic().catch(e => {
+	say('No microphone: ' + e.message + '. You can still watch.');
+	return null;
+}).then(connect);
+</script>
+</body>
+</html>
